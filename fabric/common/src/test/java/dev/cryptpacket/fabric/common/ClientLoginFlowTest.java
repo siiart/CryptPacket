@@ -85,6 +85,37 @@ class ClientLoginFlowTest {
     }
 
     @Test
+    void neverFallsBackToVanillaWhenTrustDataIsUnreadable() throws HandshakeException {
+        dev.cryptpacket.core.trust.TrustStore unreadable = new dev.cryptpacket.core.trust.TrustStore() {
+            @Override
+            public java.util.Optional<String> pinned(String serverId, String suiteId) {
+                throw new IllegalStateException("unreadable");
+            }
+
+            @Override
+            public boolean pinIfAbsent(String serverId, String suiteId, String fingerprint) {
+                throw new IllegalStateException("unreadable");
+            }
+
+            @Override
+            public void replace(String serverId, String suiteId, String fingerprint) {
+                throw new IllegalStateException("unreadable");
+            }
+
+            @Override
+            public boolean expectsSecure(String serverId) {
+                throw new IllegalStateException("unreadable");
+            }
+        };
+        ClientLoginFlow flow = new ClientLoginFlow(registry, new ClientPolicy(List.of(SUITE_A), true), unreadable,
+                SERVER_ID, approvals);
+        byte[] hello = server(SUITE_B).hello();
+
+        HandshakeException e = assertThrows(HandshakeException.class, () -> flow.onHello(hello));
+        assertEquals(Reason.NO_COMMON_SUITE, e.reason());
+    }
+
+    @Test
     void refusesToUpgradeWhenPlaintextFollowsTheServerHandshake() throws HandshakeException {
         ServerNegotiator server = server(SUITE_A);
         ClientLoginFlow flow = flow(true, SUITE_A);
