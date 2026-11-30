@@ -37,6 +37,16 @@ public final class NoiseNxSuite implements HandshakeSuite {
     }
 
     @Override
+    public StaticKey identityFromPrivate(byte[] privateKey) {
+        try {
+            X25519.KeyPair pair = X25519.fromPrivate(privateKey);
+            return new StaticKey(pair.privateKey(), pair.publicKey());
+        } catch (CryptoException e) {
+            throw new IllegalArgumentException("invalid private key", e);
+        }
+    }
+
+    @Override
     public ClientSession newClient(byte[] prologue) {
         return new Client(NoiseNx.initiator(prologue));
     }

@@ -18,6 +18,9 @@ public interface HandshakeSuite {
 
     StaticKey generateIdentity();
 
+    /** Rebuilds an identity from its private key; throws {@link IllegalArgumentException} if it is invalid. */
+    StaticKey identityFromPrivate(byte[] privateKey);
+
     ClientSession newClient(byte[] prologue);
 
     ServerSession newServer(byte[] prologue, StaticKey identity);

@@ -1,11 +1,17 @@
 package dev.cryptpacket.core.suite;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.cryptpacket.core.crypto.X25519;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,5 +38,50 @@ class StaticKeyStoreTest {
         StaticKey first = store.identityFor(new NoiseNxSuite("noise-nx-test-a"));
         StaticKey second = store.identityFor(new NoiseNxSuite("noise-nx-test-b"));
         assertTrue(!java.util.Arrays.equals(first.privateKey(), second.privateKey()));
+    }
+
+    @Test
+    void derivesTheLoadedPublicKeyFromThePrivateKey() throws IOException {
+        NoiseNxSuite suite = new NoiseNxSuite();
+        Path keys = directory.resolve("keys");
+        StaticKey created = new StaticKeyStore(keys).identityFor(suite);
+        Path file = keys.resolve(suite.id() + ".key");
+        Files.writeString(file, Files.readString(file).replaceAll("(?m)^public=.*$", "public=AAAA"));
+
+        StaticKey reloaded = new StaticKeyStore(keys).identityFor(suite);
+
+        assertArrayEquals(created.publicKey(), reloaded.publicKey());
+    }
+
+    @Test
+    void rejectsAKeyFileWithoutAPrivateLine() throws IOException {
+        NoiseNxSuite suite = new NoiseNxSuite();
+        Path keys = directory.resolve("keys");
+        Files.createDirectories(keys);
+        Files.writeString(keys.resolve(suite.id() + ".key"), "garbage\n");
+
+        assertThrows(IllegalStateException.class, () -> new StaticKeyStore(keys).identityFor(suite));
+    }
+
+    @Test
+    void concurrentFirstUseProducesOneKey() throws Exception {
+        NoiseNxSuite suite = new NoiseNxSuite();
+        Path keys = directory.resolve("keys");
+        int workers = 4;
+        ExecutorService pool = Executors.newFixedThreadPool(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        java.util.List<Future<StaticKey>> results = new java.util.ArrayList<>();
+        for (int i = 0; i < workers; i++) {
+            results.add(pool.submit(() -> {
+                start.await();
+                return new StaticKeyStore(keys).identityFor(suite);
+            }));
+        }
+        start.countDown();
+        StaticKey first = results.get(0).get();
+        for (Future<StaticKey> result : results) {
+            assertArrayEquals(first.privateKey(), result.get().privateKey());
+        }
+        pool.shutdown();
     }
 }
