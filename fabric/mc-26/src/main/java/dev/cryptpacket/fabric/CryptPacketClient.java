@@ -1,15 +1,179 @@
 package dev.cryptpacket.fabric;
 
+import dev.cryptpacket.core.HandshakeException;
+import dev.cryptpacket.fabric.common.ClientLoginFlow;
+import dev.cryptpacket.fabric.common.ClientRuntime;
+import dev.cryptpacket.fabric.common.ServerId;
+import dev.cryptpacket.fabric.mixin.CommonListenerAccessor;
+import dev.cryptpacket.fabric.mixin.ConnectionAccessor;
+import dev.cryptpacket.fabric.mixin.HandshakeListenerAccessor;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.Channel;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.Map;
+import java.util.Optional;
+import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientLoginConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientLoginNetworking;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl;
 import net.minecraft.client.multiplayer.ClientHandshakePacketListenerImpl;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.network.Connection;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class CryptPacketClient implements ClientModInitializer {
 
-    @Override
-    public void onInitializeClient() {
+    public static final Identifier HELLO = Identifier.fromNamespaceAndPath("cryptpacket", "hello");
+    public static final Identifier HANDSHAKE = Identifier.fromNamespaceAndPath("cryptpacket", "handshake");
+
+    private static final Logger LOG = LoggerFactory.getLogger("cryptpacket");
+    private static final Map<ClientHandshakePacketListenerImpl, ClientLoginFlow> FLOWS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile ClientRuntime runtime;
+
+    public static ClientRuntime runtime() {
+        return runtime;
     }
 
+    @Override
+    public void onInitializeClient() {
+        String override = System.getProperty("cryptpacket.configDir");
+        Path configDirectory = override != null ? Path.of(override) : FabricLoader.getInstance().getConfigDir();
+        runtime = ClientRuntime.open(configDirectory);
+        runtime.blockedReason().ifPresent(reason -> LOG.error("event=blocked reason={}", reason));
+
+        ClientLoginConnectionEvents.INIT.register((handler, client) ->
+                FLOWS.put(handler, runtime.newFlow(serverId(handler))));
+        ClientLoginNetworking.registerGlobalReceiver(HELLO,
+                (client, handler, buf, listeners) -> onHello(handler, buf));
+        ClientLoginNetworking.registerGlobalReceiver(HANDSHAKE,
+                (client, handler, buf, listeners) -> onHandshake(handler, buf));
+        ClientConfigurationConnectionEvents.INIT.register((handler, client) -> refuseAtConfiguration(handler));
+        ApprovalScreens.register(runtime);
+
+        if (System.getProperty("cryptpacket.autoconnect") != null) {
+            installHarness();
+        }
+    }
+
+    /** Called before the vanilla encryption response; true means the connection was refused. */
     public static boolean refuseDowngrade(ClientHandshakePacketListenerImpl handler) {
-        return false;
+        HandshakeListenerAccessor access = (HandshakeListenerAccessor) (Object) handler;
+        return refuseIfNeeded(access.cryptpacket$connection(), serverId(handler));
+    }
+
+    // The configuration listener extends ClientCommonPacketListenerImpl, which carries the accessor.
+    private static void refuseAtConfiguration(ClientConfigurationPacketListenerImpl handler) {
+        CommonListenerAccessor access = (CommonListenerAccessor) (Object) handler;
+        refuseIfNeeded(access.cryptpacket$connection(),
+                idOf(access.cryptpacket$serverData(), access.cryptpacket$connection()));
+    }
+
+    private static boolean refuseIfNeeded(Connection connection, String serverId) {
+        Optional<String> reason = runtime.blockedReason();
+        if (reason.isEmpty()) {
+            reason = runtime.guard().refusal(serverId, channelOf(connection));
+        }
+        reason.ifPresent(message -> {
+            LOG.warn("event=downgrade_refused server={} reason={}", serverId, message);
+            connection.disconnect(Component.literal("CryptPacket: " + message));
+        });
+        return reason.isPresent();
+    }
+
+    private static CompletableFuture<FriendlyByteBuf> onHello(ClientHandshakePacketListenerImpl handler,
+            FriendlyByteBuf buf) {
+        Connection connection = ((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection();
+        ClientLoginFlow flow = FLOWS.get(handler);
+        if (flow == null || runtime.blockedReason().isPresent()) {
+            return refuse(connection, runtime.blockedReason().orElse("no login state"));
+        }
+        try {
+            byte[] reply = flow.onHello(read(buf));
+            return CompletableFuture.completedFuture(reply == null ? null : wrap(reply));
+        } catch (HandshakeException e) {
+            return fail(connection, e);
+        }
+    }
+
+    private static CompletableFuture<FriendlyByteBuf> onHandshake(ClientHandshakePacketListenerImpl handler,
+            FriendlyByteBuf buf) {
+        Connection connection = ((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection();
+        ClientLoginFlow flow = FLOWS.get(handler);
+        if (flow == null) {
+            return refuse(connection, "no login state");
+        }
+        try {
+            return CompletableFuture.completedFuture(wrap(flow.onHandshake(read(buf), channelOf(connection))));
+        } catch (HandshakeException e) {
+            return fail(connection, e);
+        }
+    }
+
+    private static CompletableFuture<FriendlyByteBuf> fail(Connection connection, HandshakeException e) {
+        LOG.warn("event=handshake_failed reason={} message={}", e.reason(), e.getMessage());
+        if (e.keyChange() != null) {
+            LOG.warn("event=approval_offered server={}", e.keyChange().serverId());
+        }
+        return refuse(connection, describe(e));
+    }
+
+    private static CompletableFuture<FriendlyByteBuf> refuse(Connection connection, String message) {
+        connection.disconnect(Component.literal("CryptPacket: " + message));
+        return CompletableFuture.completedFuture(null);
+    }
+
+    private static String describe(HandshakeException e) {
+        if (e.keyChange() != null) {
+            var change = e.keyChange();
+            return "The key of " + change.serverId() + " has changed.\nPinned:    " + change.pinnedFingerprint()
+                    + "\nPresented: " + change.presentedFingerprint()
+                    + "\nContinue only if the server operator announced a new key.";
+        }
+        return e.getMessage();
+    }
+
+    private static String serverId(ClientHandshakePacketListenerImpl handler) {
+        HandshakeListenerAccessor access = (HandshakeListenerAccessor) (Object) handler;
+        return idOf(access.cryptpacket$serverData(), access.cryptpacket$connection());
+    }
+
+    private static String idOf(ServerData data, Connection connection) {
+        try {
+            return ServerId.normalize(data != null ? data.ip : String.valueOf(connection.getRemoteAddress()));
+        } catch (IllegalArgumentException e) {
+            return String.valueOf(connection.getRemoteAddress());
+        }
+    }
+
+    private static Channel channelOf(Connection connection) {
+        return ((ConnectionAccessor) (Object) connection).cryptpacket$channel();
+    }
+
+    private static byte[] read(FriendlyByteBuf buf) {
+        byte[] payload = new byte[buf.readableBytes()];
+        buf.readBytes(payload);
+        return payload;
+    }
+
+    private static FriendlyByteBuf wrap(byte[] payload) {
+        return new FriendlyByteBuf(Unpooled.wrappedBuffer(payload));
+    }
+
+    private static void installHarness() {
+        try {
+            Class.forName("dev.cryptpacket.fabric.harness.AutoConnect").getMethod("install").invoke(null);
+        } catch (ReflectiveOperationException e) {
+            LOG.warn("test harness unavailable", e);
+        }
     }
 }
