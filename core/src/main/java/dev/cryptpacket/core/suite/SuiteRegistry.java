@@ -1,0 +1,31 @@
+package dev.cryptpacket.core.suite;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+
+/** Immutable lookup of suites by wire id. */
+public final class SuiteRegistry {
+
+    private final Map<String, HandshakeSuite> suites = new LinkedHashMap<>();
+
+    private SuiteRegistry(HandshakeSuite... suites) {
+        for (HandshakeSuite suite : suites) {
+            if (this.suites.putIfAbsent(suite.id(), suite) != null) {
+                throw new IllegalArgumentException("duplicate suite id: " + suite.id());
+            }
+        }
+    }
+
+    public static SuiteRegistry of(HandshakeSuite... suites) {
+        return new SuiteRegistry(suites);
+    }
+
+    public static SuiteRegistry defaults() {
+        return of(new NoiseNxSuite());
+    }
+
+    public Optional<HandshakeSuite> find(String id) {
+        return Optional.ofNullable(suites.get(id));
+    }
+}
