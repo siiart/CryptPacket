@@ -9,7 +9,7 @@ base {
 	archivesName = 'cryptpacket-fabric-26.x'
 }
 
-def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir'].collectEntries {
+def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir', 'keepOpen'].collectEntries {
 	[it, System.getProperty("cryptpacket.${it}")]
 }.findAll { it.value != null }
 

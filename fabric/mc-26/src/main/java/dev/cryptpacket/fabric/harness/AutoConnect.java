@@ -75,6 +75,9 @@ public final class AutoConnect {
             ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(target),
                     new ServerData("harness", target, ServerData.Type.OTHER), false, null);
         }
+        if (Boolean.getBoolean("cryptpacket.keepOpen")) {
+            return;
+        }
         if (joinedAt >= 0 && ticks - joinedAt > 100) {
             LOG.info("CRYPTPACKET_RESULT stopping");
             joinedAt = -1;
