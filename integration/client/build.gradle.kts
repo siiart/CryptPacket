@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "dev.cryptpacket"
-version = "0.0.0-spike"
+version = "0.1.0-SNAPSHOT"
 
 java {
     toolchain {
@@ -24,5 +24,5 @@ tasks.withType<JavaCompile> {
 }
 
 application {
-    mainClass = "dev.cryptpacket.spike.client.HeadlessClient"
+    mainClass = "dev.cryptpacket.integration.client.HeadlessClient"
 }

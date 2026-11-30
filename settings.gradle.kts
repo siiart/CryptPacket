@@ -10,6 +10,6 @@ rootProject.name = "cryptpacket"
 
 include("core")
 include("velocity")
+include("integration:client")
 include("spikes:velocity")
-include("spikes:client")
 include("spikes:fabric")

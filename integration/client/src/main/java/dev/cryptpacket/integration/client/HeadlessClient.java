@@ -1,4 +1,4 @@
-package dev.cryptpacket.spike.client;
+package dev.cryptpacket.integration.client;
 
 import dev.cryptpacket.core.HandshakeException;
 import dev.cryptpacket.core.negotiation.ClientNegotiator;
@@ -28,7 +28,7 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Minimal Minecraft login client for spike testing. Usage:
+ * Minimal Minecraft login client for integration testing. Usage:
  * {@code HeadlessClient <host> <port> <username> <cryptpacket|inject|vanilla> [protocol]}.
  */
 public final class HeadlessClient {

@@ -33,4 +33,4 @@ services:
       JVM_OPTS: "-Dmojang.sessionserver=http://session:8089/hasJoined"
     volumes:
       - ./${PROXY_DIR:-proxy}:/server
-      - ../velocity/build/libs:/plugins:ro
+      - ../../velocity/build/libs:/plugins:ro

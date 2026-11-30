@@ -3,8 +3,7 @@ build/
 .idea/
 *.iml
 .tmp/
-spikes/docker/proxy/
-spikes/docker/proxy*/
+integration/docker/proxy*/
 .serena/
 bin/
 .classpath

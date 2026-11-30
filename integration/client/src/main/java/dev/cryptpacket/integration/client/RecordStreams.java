@@ -1,4 +1,4 @@
-package dev.cryptpacket.spike.client;
+package dev.cryptpacket.integration.client;
 
 import dev.cryptpacket.core.record.RecordCipher;
 import java.io.DataInputStream;
