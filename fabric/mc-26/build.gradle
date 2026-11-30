@@ -16,6 +16,10 @@ def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir'].collectEntries
 loom.runs.configureEach { run ->
 	if (run.name == 'client') {
 		passthrough.each { key, value -> run.property("cryptpacket.${key}", value) }
+		if (passthrough.containsKey('autoconnect')) {
+			// The harness logs in against the fake session server of integration/docker.
+			run.property('minecraft.api.discovery.host', 'http://localhost:8089/minecraft/client')
+		}
 	}
 }
 

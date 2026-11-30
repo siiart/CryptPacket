@@ -1,0 +1,131 @@
+# Runs the CryptPacket Fabric client (fabric/mc-26, dev harness) against the Docker stack and checks each scenario.
+# Requires Docker Desktop. Takes several minutes; the client window may be minimized.
+param([int]$ScenarioTimeoutSeconds = 300)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path $PSScriptRoot -Parent
+$compose = Join-Path $PSScriptRoot "docker\compose.yml"
+$pluginDir = Join-Path $PSScriptRoot "docker\proxy\plugins\cryptpacket"
+$work = Join-Path $root ".tmp\fabric-verify"
+$failed = 0
+$cpEvent = "event=(downgrade_refused|handshake_failed|approval_offered|blocked)"
+
+function Write-Utf8([string]$path, [string]$text) {
+    New-Item -ItemType Directory -Force (Split-Path $path -Parent) | Out-Null
+    [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($false)))
+}
+
+# Native stderr captured with 2>&1 must not become a terminating error (Windows PowerShell 5.1).
+function Get-Logs([string]$service) {
+    $ErrorActionPreference = "Continue"
+    docker compose -f $compose logs $service 2>&1 | Out-String
+}
+
+function Wait-Log([string]$service, [string]$pattern) {
+    for ($i = 0; $i -lt 100; $i++) {
+        if ((Get-Logs $service) -match $pattern) { return }
+        Start-Sleep -Seconds 3
+    }
+    throw "$service did not start"
+}
+
+function Start-Proxy {
+    $ErrorActionPreference = "Continue"
+    docker compose -f $compose up -d --force-recreate velocity 2>&1 | Out-Null
+    Wait-Log "velocity" "Done \("
+}
+
+function Get-JoinCount {
+    ([regex]::Matches((Get-Logs "session"), "join /session/minecraft/join")).Count
+}
+
+function Stop-Client {
+    Get-CimInstance Win32_Process -Filter "Name = 'java.exe' OR Name = 'javaw.exe'" |
+        Where-Object { $_.CommandLine -match "net\.fabricmc\.devlaunchinjector|KnotClient" } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
+function Invoke-Scenario([string]$name, [string]$target, [string]$configDir, [string[]]$extra = @()) {
+    $ErrorActionPreference = "Continue"
+    Stop-Client
+    $log = Join-Path $work "$name.log"
+    $gradleArgs = @(":fabric:mc-26:runClient", "--console=plain", "`"-Dcryptpacket.autoconnect=$target`"",
+        "`"-Dcryptpacket.configDir=$configDir`"") + $extra
+    $command = "gradle " + ($gradleArgs -join " ") + " > `"$log`" 2>&1"
+    $process = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", $command -WindowStyle Hidden -PassThru
+    if (-not $process.WaitForExit($ScenarioTimeoutSeconds * 1000)) {
+        Write-Host "  $name timed out after $ScenarioTimeoutSeconds s"
+        Stop-Client
+        & taskkill /T /F /PID $process.Id 2>&1 | Out-Null
+    }
+    Stop-Client
+    $out = Get-Content $log -Raw
+    $out -split "`r?`n" | Where-Object { $_ -match "CRYPTPACKET_RESULT|event=" } |
+        ForEach-Object { Write-Host "  [$name] $($_.Trim())" }
+    $out
+}
+
+function Assert-That([string]$name, [bool]$condition) {
+    if ($condition) { Write-Host "PASS $name" } else { Write-Host "FAIL $name"; $script:failed++ }
+}
+
+Push-Location $root
+try {
+    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $work | Out-Null
+    gradle :velocity:jar :fabric:mc-26:build --console=plain -q
+    if ($LASTEXITCODE -ne 0) { throw "build failed" }
+
+    Write-Utf8 (Join-Path $pluginDir "config.toml") "require-encryption = false`n"
+    Remove-Item (Join-Path $pluginDir "keys") -Recurse -Force -ErrorAction SilentlyContinue
+    & { $ErrorActionPreference = "Continue"; docker compose -f $compose --profile backend up -d session minecraft 2>&1 | Out-Null }
+    Wait-Log "minecraft" "Done \("
+    Start-Proxy
+
+    $cfg = Join-Path $work "cfg-main"
+    $joins = Get-JoinCount
+    $out = Invoke-Scenario "first-connect" "localhost:25565" $cfg
+    Assert-That "first connect pins and encrypts" ($out -match "record_layer=true" -and $out -match "play_joined")
+    $trustFile = Join-Path $cfg "cryptpacket\trust.json"
+    Assert-That "trust file records the server" ((Test-Path $trustFile) -and (Get-Content $trustFile -Raw) -match '"localhost:25565"')
+    Assert-That "first connect performs the Mojang join inside the layer" ((Get-JoinCount) -gt $joins)
+
+    $out = Invoke-Scenario "reconnect" "localhost:25565" $cfg
+    Assert-That "reconnect to the pinned server works" ($out -match "record_layer=true" -and $out -match "play_joined" -and $out -notmatch $cpEvent)
+
+    $out = Invoke-Scenario "vanilla-server" "localhost:25567" (Join-Path $work "cfg-vanilla")
+    Assert-That "non-CryptPacket server works without a layer" ($out -match "record_layer=false" -and $out -match "play_joined" -and $out -notmatch $cpEvent)
+
+    $cfgDowngrade = Join-Path $work "cfg-downgrade"
+    Write-Utf8 (Join-Path $cfgDowngrade "cryptpacket\trust.json") '{"version":1,"servers":{"localhost:25567":{"noise-nx-25519-chachapoly-sha256":"SHA256:bogus"}}}'
+    $out = Invoke-Scenario "downgrade" "localhost:25567" $cfgDowngrade
+    Assert-That "pinned server without encryption is refused" ($out -match "event=downgrade_refused server=localhost:25567" -and $out -notmatch "play_joined")
+
+    $out = Invoke-Scenario "disabled" "localhost:25565" (Join-Path $work "cfg-disabled") @("-Dcryptpacket.disabled=true")
+    Assert-That "client without the handshake falls back" ($out -match "CRYPTPACKET_RESULT disabled" -and $out -match "record_layer=false" -and $out -match "play_joined")
+
+    # An invalid suite list disables the plugin: the proxy then sends a plain Encryption Request.
+    Write-Utf8 (Join-Path $pluginDir "config.toml") "suites = []`n"
+    Start-Proxy
+    Assert-That "proxy runs without the CryptPacket layer" ((Get-Logs "velocity") -match "CryptPacket is disabled")
+    $joins = Get-JoinCount
+    $out = Invoke-Scenario "hello-guard" "localhost:25565" $cfg
+    $joinsAfter = Get-JoinCount
+    Write-Host "  [hello-guard] Mojang joins before=$joins after=$joinsAfter"
+    Assert-That "downgrade is refused before the Mojang join" ($out -match "event=downgrade_refused server=localhost:25565" -and $out -notmatch "login_finished" -and $out -notmatch "play_joined" -and $joinsAfter -eq $joins)
+
+    Write-Utf8 (Join-Path $pluginDir "config.toml") "require-encryption = false`n"
+    Remove-Item (Join-Path $pluginDir "keys") -Recurse -Force
+    Start-Proxy
+    $joins = Get-JoinCount
+    $out = Invoke-Scenario "key-changed" "localhost:25565" $cfg
+    Assert-That "a changed key is refused with approval offered" ($out -match "event=handshake_failed reason=KEY_CHANGED" -and $out -match "event=approval_offered server=localhost:25565" -and $out -match "approval_button=true" -and $out -notmatch "play_joined" -and (Get-JoinCount) -eq $joins)
+}
+finally {
+    Stop-Client
+    & { $ErrorActionPreference = "Continue"; docker compose -f $compose --profile backend down 2>&1 | Out-Null }
+    Pop-Location
+}
+
+if ($failed -gt 0) { Write-Host "$failed check(s) failed"; exit 1 }
+Write-Host "all checks passed"

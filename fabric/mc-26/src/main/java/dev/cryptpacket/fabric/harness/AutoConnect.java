@@ -1,0 +1,90 @@
+package dev.cryptpacket.fabric.harness;
+
+import dev.cryptpacket.core.netty.RecordLayer;
+import dev.cryptpacket.core.suite.NoiseNxSuite;
+import dev.cryptpacket.fabric.CryptPacketClient;
+import dev.cryptpacket.fabric.common.ServerId;
+import dev.cryptpacket.fabric.mixin.CommonListenerAccessor;
+import dev.cryptpacket.fabric.mixin.ConnectionAccessor;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientLoginNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Development-only: connects automatically and logs results that integration/verify-fabric.ps1 reads. */
+public final class AutoConnect {
+
+    private static final Logger LOG = LoggerFactory.getLogger("cryptpacket-harness");
+    private static boolean started;
+    private static int ticks;
+    private static int joinedAt = -1;
+
+    private AutoConnect() {
+    }
+
+    public static void install() {
+        String pin = System.getProperty("cryptpacket.pin");
+        if (pin != null && !pin.isEmpty()) {
+            CryptPacketClient.runtime().trust().pinIfAbsent(ServerId.normalize(pin), NoiseNxSuite.DEFAULT_ID,
+                    "SHA256:bogus");
+        }
+        if (Boolean.getBoolean("cryptpacket.disabled")) {
+            ClientLoginNetworking.unregisterGlobalReceiver(CryptPacketClient.HELLO);
+            ClientLoginNetworking.unregisterGlobalReceiver(CryptPacketClient.HANDSHAKE);
+            LOG.info("CRYPTPACKET_RESULT disabled");
+        }
+        ClientConfigurationConnectionEvents.INIT.register((handler, client) ->
+                LOG.info("CRYPTPACKET_RESULT login_finished record_layer={}", isUpgraded(handler)));
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            LOG.info("CRYPTPACKET_RESULT play_joined");
+            joinedAt = ticks;
+        });
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof DisconnectedScreen) {
+                boolean offered = Screens.getWidgets(screen).stream()
+                        .anyMatch(widget -> widget.getMessage().getString().startsWith("Trust the new key"));
+                LOG.info("CRYPTPACKET_RESULT disconnected approval_button={}", offered);
+            }
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(AutoConnect::onTick);
+    }
+
+    private static boolean isUpgraded(ClientConfigurationPacketListenerImpl handler) {
+        var connection = ((CommonListenerAccessor) (Object) handler).cryptpacket$connection();
+        var channel = ((ConnectionAccessor) (Object) connection).cryptpacket$channel();
+        return channel.pipeline().get(RecordLayer.DECODER_NAME) != null;
+    }
+
+    private static void onTick(Minecraft client) {
+        ticks++;
+        String target = System.getProperty("cryptpacket.autoconnect");
+        if (!started && ticks > 100 && client.level == null && client.gui.screen() != null) {
+            started = true;
+            LOG.info("CRYPTPACKET_RESULT connecting target={}", target);
+            ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(target),
+                    new ServerData("harness", target, ServerData.Type.OTHER), false, null);
+        }
+        if (joinedAt >= 0 && ticks - joinedAt > 100) {
+            LOG.info("CRYPTPACKET_RESULT stopping");
+            joinedAt = -1;
+            client.stop();
+        }
+        if (started && joinedAt < 0 && ticks > 500 && client.level == null
+                && !(client.gui.screen() instanceof ConnectScreen)) {
+            LOG.info("CRYPTPACKET_RESULT stopping_without_join");
+            started = false;
+            client.stop();
+        }
+    }
+}
