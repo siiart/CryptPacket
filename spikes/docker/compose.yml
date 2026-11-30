@@ -1,0 +1,20 @@
+services:
+  session:
+    image: python:3.12-slim
+    command: python /app/server.py
+    volumes:
+      - ./session:/app:ro
+
+  velocity:
+    image: itzg/mc-proxy:${PROXY_TAG:-latest}
+    depends_on:
+      - session
+    ports:
+      - "${PROXY_PORT:-25565}:25577"
+    environment:
+      TYPE: VELOCITY
+      VELOCITY_VERSION: ${VELOCITY_VERSION:-latest}
+      JVM_OPTS: "-Dmojang.sessionserver=http://session:8089/hasJoined"
+    volumes:
+      - ./${PROXY_DIR:-proxy}:/server
+      - ../velocity/build/libs:/plugins:ro
