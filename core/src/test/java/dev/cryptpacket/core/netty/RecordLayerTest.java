@@ -1,0 +1,122 @@
+package dev.cryptpacket.core.netty;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.cryptpacket.core.HandshakeException;
+import dev.cryptpacket.core.record.RecordCipher;
+import dev.cryptpacket.core.suite.HandshakeSuite;
+import dev.cryptpacket.core.suite.NoiseNxSuite;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.handler.codec.DecoderException;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Random;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class RecordLayerTest {
+
+    private EmbeddedChannel clientChannel;
+    private EmbeddedChannel serverChannel;
+
+    @BeforeEach
+    void setUp() throws HandshakeException {
+        NoiseNxSuite suite = new NoiseNxSuite();
+        byte[] prologue = "test".getBytes(StandardCharsets.US_ASCII);
+        HandshakeSuite.ClientSession client = suite.newClient(prologue);
+        HandshakeSuite.ServerSession server = suite.newServer(prologue, suite.generateIdentity());
+        client.receive(server.respond(client.firstMessage()));
+        RecordCipher clientCipher = client.transport();
+        RecordCipher serverCipher = server.transport();
+
+        clientChannel = new EmbeddedChannel();
+        serverChannel = new EmbeddedChannel();
+        RecordLayer.install(clientChannel.pipeline(), clientCipher);
+        RecordLayer.install(serverChannel.pipeline(), serverCipher);
+    }
+
+    @Test
+    void deliversPlaintextAcrossTheLayer() {
+        byte[] message = "hello world".getBytes(StandardCharsets.US_ASCII);
+        byte[][] frames = sealed(message);
+
+        assertTrue(frames[0].length > message.length);
+        for (byte[] frame : frames) {
+            serverChannel.writeInbound(Unpooled.wrappedBuffer(frame));
+        }
+        assertArrayEquals(message, drainInbound(serverChannel));
+    }
+
+    @Test
+    void reassemblesFramesDeliveredByteByByte() {
+        byte[] message = new byte[3000];
+        new Random(1).nextBytes(message);
+
+        for (byte[] frame : sealed(message)) {
+            for (byte b : frame) {
+                serverChannel.writeInbound(Unpooled.wrappedBuffer(new byte[] {b}));
+            }
+        }
+        assertArrayEquals(message, drainInbound(serverChannel));
+    }
+
+    @Test
+    void splitsLargeWritesIntoMultipleRecords() {
+        byte[] message = new byte[200_000];
+        new Random(2).nextBytes(message);
+
+        byte[][] frames = sealed(message);
+
+        int records = 0;
+        for (byte[] frame : frames) {
+            int offset = 0;
+            while (offset < frame.length) {
+                int length = ((frame[offset] & 0xff) << 8) | (frame[offset + 1] & 0xff);
+                assertTrue(length > 0);
+                offset += 2 + length;
+                records++;
+            }
+            assertEquals(frame.length, offset);
+            serverChannel.writeInbound(Unpooled.wrappedBuffer(frame));
+        }
+        assertEquals(4, records);
+        assertArrayEquals(message, drainInbound(serverChannel));
+    }
+
+    @Test
+    void closesTheChannelWhenARecordIsTampered() {
+        byte[][] frames = sealed("secret".getBytes(StandardCharsets.US_ASCII));
+        frames[0][frames[0].length - 1] ^= 1;
+
+        assertThrows(DecoderException.class, () -> serverChannel.writeInbound(Unpooled.wrappedBuffer(frames[0])));
+        assertFalse(serverChannel.isOpen());
+    }
+
+    private byte[][] sealed(byte[] plaintext) {
+        clientChannel.writeOutbound(Unpooled.wrappedBuffer(plaintext));
+        java.util.List<byte[]> frames = new java.util.ArrayList<>();
+        ByteBuf frame;
+        while ((frame = clientChannel.readOutbound()) != null) {
+            frames.add(ByteBufUtil.getBytes(frame));
+            frame.release();
+        }
+        return frames.toArray(new byte[0][]);
+    }
+
+    private static byte[] drainInbound(EmbeddedChannel channel) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteBuf buf;
+        while ((buf = channel.readInbound()) != null) {
+            out.writeBytes(ByteBufUtil.getBytes(buf));
+            buf.release();
+        }
+        return out.toByteArray();
+    }
+}
