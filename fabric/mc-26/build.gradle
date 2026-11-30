@@ -1,0 +1,46 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version '1.19.6'
+}
+
+group = 'dev.cryptpacket'
+version = '0.1.0-SNAPSHOT'
+
+base {
+	archivesName = 'cryptpacket-fabric-26.x'
+}
+
+def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir'].collectEntries {
+	[it, System.getProperty("cryptpacket.${it}")]
+}.findAll { it.value != null }
+
+loom.runs.configureEach { run ->
+	if (run.name == 'client') {
+		passthrough.each { key, value -> run.property("cryptpacket.${key}", value) }
+	}
+}
+
+dependencies {
+	minecraft 'com.mojang:minecraft:26.3'
+	implementation 'net.fabricmc:fabric-loader:0.20.1'
+	implementation 'net.fabricmc.fabric-api:fabric-api:0.167.0+26.3'
+
+	implementation project(':fabric:common')
+	implementation project(':core')
+	include project(':fabric:common')
+	include project(':core')
+}
+
+processResources {
+	inputs.property 'version', project.version
+	filesMatching('fabric.mod.json') {
+		expand 'version': project.version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 25
+}
+
+jar {
+	exclude 'dev/cryptpacket/fabric/harness/**'
+}
