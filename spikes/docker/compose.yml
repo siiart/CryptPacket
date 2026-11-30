@@ -2,8 +2,24 @@ services:
   session:
     image: python:3.12-slim
     command: python /app/server.py
+    ports:
+      - "8089:8089"
     volumes:
       - ./session:/app:ro
+
+  minecraft:
+    image: itzg/minecraft-server:java25
+    profiles: ["backend"]
+    ports:
+      - "25567:25565"
+    environment:
+      EULA: "TRUE"
+      VERSION: "26.3"
+      ONLINE_MODE: "FALSE"
+      MODE: creative
+      LEVEL_TYPE: flat
+      SPAWN_PROTECTION: "0"
+      MEMORY: 1G
 
   velocity:
     image: itzg/mc-proxy:${PROXY_TAG:-latest}

@@ -4,18 +4,75 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 
 
+HOST = "http://localhost:8089"
+
+
+def discovery():
+    def ep(uri):
+        return {"endpoints": {name: {"uri": u} for name, u in uri.items()}}
+
+    return {
+        "environment": "spike",
+        "product": "minecraft",
+        "discovery": {
+            "authentication": ep({"getPublicKeys": HOST + "/publickeys", "loginXbox": HOST + "/login"}),
+            "session": ep({
+                "getProfileById": HOST + "/session/minecraft/profile/{profileId}",
+                "verify": HOST + "/session/minecraft/hasJoined",
+                "join": HOST + "/session/minecraft/join",
+            }),
+            "player": ep({
+                "updatePresence": HOST + "/presence",
+                "sendReport": HOST + "/report",
+                "getAttributes": HOST + "/player/attributes",
+                "getFriends": HOST + "/friends",
+                "getCertificates": HOST + "/player/certificates",
+                "updateAttributes": HOST + "/player/attributes",
+                "updateFriends": HOST + "/friends",
+                "getBlocklist": HOST + "/privacy/blocklist",
+            }),
+            "profiles": {"endpoints": {
+                "getManyByName": {"uri": HOST + "/profiles"},
+                "getByName": {"uri": HOST + "/users/profiles/minecraft/{name}"},
+                "getTexture": {"validUris": []},
+            }},
+            "telemetry": ep({"sendEvents": HOST + "/events"}),
+            "signaling": ep({"getConfiguration": HOST + "/signaling", "connect": "{signalingUri}/connect"}),
+        },
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        path = urlparse(self.path).path
+        if path == "/minecraft/client":
+            self.reply(discovery())
+            return
+        if path != "/hasJoined":
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         query = parse_qs(urlparse(self.path).query)
         name = query.get("username", ["Player"])[0]
         uuid = hashlib.md5(("OfflinePlayer:" + name).encode()).hexdigest()
-        body = json.dumps({"id": uuid, "name": name, "properties": []}).encode()
+        self.reply({"id": uuid, "name": name, "properties": []})
+        print("hasJoined", name, flush=True)
+
+    def reply(self, value):
+        body = json.dumps(value).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-        print("hasJoined", name, flush=True)
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        self.rfile.read(length)
+        self.send_response(204)
+        self.end_headers()
+        print("join", self.path, flush=True)
 
     def log_message(self, fmt, *args):
         pass
