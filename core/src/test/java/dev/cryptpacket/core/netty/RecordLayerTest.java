@@ -3,6 +3,7 @@ package dev.cryptpacket.core.netty;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -97,6 +98,33 @@ class RecordLayerTest {
 
         assertThrows(DecoderException.class, () -> serverChannel.writeInbound(Unpooled.wrappedBuffer(frames[0])));
         assertFalse(serverChannel.isOpen());
+    }
+
+    @Test
+    void discardsEverythingAfterTheFirstBadRecord() {
+        byte[] first = "first".getBytes(StandardCharsets.US_ASCII);
+        byte[] second = "second".getBytes(StandardCharsets.US_ASCII);
+        byte[] third = "third".getBytes(StandardCharsets.US_ASCII);
+        byte[] frame0 = sealed(first)[0];
+        byte[] frame1 = sealed(second)[0];
+        byte[] frame2 = sealed(third)[0];
+        frame1[frame1.length - 1] ^= 1;
+        ByteArrayOutputStream joined = new ByteArrayOutputStream();
+        joined.writeBytes(frame0);
+        joined.writeBytes(frame1);
+        joined.writeBytes(frame2);
+
+        assertThrows(DecoderException.class,
+                () -> serverChannel.writeInbound(Unpooled.wrappedBuffer(joined.toByteArray())));
+
+        assertArrayEquals(first, drainInbound(serverChannel));
+        assertFalse(serverChannel.isOpen());
+    }
+
+    @Test
+    void rejectsNonByteBufOutboundMessages() {
+        assertThrows(Exception.class, () -> clientChannel.writeOutbound("plain"));
+        assertNull(clientChannel.readOutbound());
     }
 
     private byte[][] sealed(byte[] plaintext) {

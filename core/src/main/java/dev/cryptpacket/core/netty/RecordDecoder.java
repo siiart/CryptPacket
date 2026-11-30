@@ -12,6 +12,7 @@ import java.util.List;
 public final class RecordDecoder extends ByteToMessageDecoder {
 
     private final RecordCipher cipher;
+    private boolean failed;
 
     public RecordDecoder(RecordCipher cipher) {
         this.cipher = cipher;
@@ -19,6 +20,21 @@ public final class RecordDecoder extends ByteToMessageDecoder {
 
     @Override
     protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
+        if (failed) {
+            in.skipBytes(in.readableBytes());
+            return;
+        }
+        try {
+            decodeRecord(in, out);
+        } catch (RuntimeException e) {
+            failed = true;
+            in.skipBytes(in.readableBytes());
+            ctx.close();
+            throw e;
+        }
+    }
+
+    private void decodeRecord(ByteBuf in, List<Object> out) {
         if (in.readableBytes() < 2) {
             return;
         }

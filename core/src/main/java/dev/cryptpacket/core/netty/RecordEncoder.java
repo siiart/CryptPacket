@@ -4,9 +4,10 @@ import dev.cryptpacket.core.record.RecordCipher;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.MessageToByteEncoder;
+import io.netty.handler.codec.UnsupportedMessageTypeException;
 
 /** Seals outbound bytes into {@code u16 length || sealed record} frames. */
-public final class RecordEncoder extends MessageToByteEncoder<ByteBuf> {
+public final class RecordEncoder extends MessageToByteEncoder<Object> {
 
     private static final int MAX_FRAME = 0xffff;
 
@@ -19,10 +20,13 @@ public final class RecordEncoder extends MessageToByteEncoder<ByteBuf> {
     }
 
     @Override
-    protected void encode(ChannelHandlerContext ctx, ByteBuf msg, ByteBuf out) {
-        while (msg.isReadable()) {
-            byte[] plaintext = new byte[Math.min(maxPlaintext, msg.readableBytes())];
-            msg.readBytes(plaintext);
+    protected void encode(ChannelHandlerContext ctx, Object msg, ByteBuf out) {
+        if (!(msg instanceof ByteBuf buf)) {
+            throw new UnsupportedMessageTypeException(msg, ByteBuf.class);
+        }
+        while (buf.isReadable()) {
+            byte[] plaintext = new byte[Math.min(maxPlaintext, buf.readableBytes())];
+            buf.readBytes(plaintext);
             byte[] record = cipher.seal(plaintext);
             out.writeShort(record.length);
             out.writeBytes(record);

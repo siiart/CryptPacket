@@ -30,6 +30,7 @@ public final class NoiseNx {
     private byte[] remoteEphemeral;
     private byte[] remoteStatic;
     private int step;
+    private boolean split;
 
     private NoiseNx(boolean initiator, byte[] prologue, X25519.KeyPair staticKey,
             Supplier<X25519.KeyPair> ephemeralSource) {
@@ -121,6 +122,10 @@ public final class NoiseNx {
         if (!isComplete()) {
             throw new CryptoException("handshake incomplete");
         }
+        if (split) {
+            throw new CryptoException("already split");
+        }
+        split = true;
         CipherState[] states = symmetric.split();
         return initiator
                 ? new NoiseTransport(states[0], states[1])

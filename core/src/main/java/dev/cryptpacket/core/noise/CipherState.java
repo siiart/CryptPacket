@@ -21,6 +21,7 @@ final class CipherState {
     private final Cipher cipher;
     private SecretKeySpec key;
     private long nonce;
+    private boolean failed;
 
     CipherState() {
         try {
@@ -36,10 +37,6 @@ final class CipherState {
         }
         this.key = new SecretKeySpec(newKey, "ChaCha20");
         this.nonce = 0;
-    }
-
-    boolean hasKey() {
-        return key != null;
     }
 
     byte[] encryptWithAd(byte[] ad, byte[] plaintext) {
@@ -60,20 +57,24 @@ final class CipherState {
     }
 
     private byte[] process(int mode, byte[] ad, byte[] input) {
+        if (failed) {
+            throw new CryptoException("cipher state failed");
+        }
         if (nonce == -1L) {
             throw new CryptoException("nonce exhausted");
         }
+        long current = nonce++;
         byte[] iv = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
-                .putInt(0).putLong(nonce).array();
+                .putInt(0).putLong(current).array();
         try {
             cipher.init(mode, key, new IvParameterSpec(iv));
             cipher.updateAAD(ad);
-            byte[] output = cipher.doFinal(input);
-            nonce++;
-            return output;
+            return cipher.doFinal(input);
         } catch (AEADBadTagException e) {
+            failed = true;
             throw new CryptoException("authentication failed", e);
         } catch (GeneralSecurityException e) {
+            failed = true;
             throw new CryptoException("cipher failure", e);
         }
     }

@@ -7,8 +7,6 @@ import javax.crypto.spec.SecretKeySpec;
 /** HMAC-SHA256 and the two-output HKDF construction defined by the Noise specification. */
 public final class Hkdf {
 
-    public static final int HASH_LENGTH = 32;
-
     private Hkdf() {
     }
 

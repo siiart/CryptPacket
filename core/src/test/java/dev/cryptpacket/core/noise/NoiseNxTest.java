@@ -1,6 +1,7 @@
 package dev.cryptpacket.core.noise;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -83,5 +84,34 @@ class NoiseNxTest {
         record[0] ^= 1;
 
         assertThrows(CryptoException.class, () -> serverTransport.open(record));
+    }
+
+    @Test
+    void failsPermanentlyAfterATamperedRecord() {
+        NoiseNx client = NoiseNx.initiator(PROLOGUE);
+        NoiseNx server = NoiseNx.responder(PROLOGUE, X25519.generate());
+        server.readMessage(client.writeMessage(new byte[0]));
+        client.readMessage(server.writeMessage(new byte[0]));
+        NoiseTransport clientTransport = client.split();
+        NoiseTransport serverTransport = server.split();
+
+        byte[] valid = clientTransport.seal(PAYLOAD);
+        byte[] tampered = valid.clone();
+        tampered[0] ^= 1;
+
+        assertThrows(CryptoException.class, () -> serverTransport.open(tampered));
+        assertThrows(CryptoException.class, () -> serverTransport.open(valid));
+    }
+
+    @Test
+    void rejectsSecondSplit() {
+        NoiseNx client = NoiseNx.initiator(PROLOGUE);
+        NoiseNx server = NoiseNx.responder(PROLOGUE, X25519.generate());
+        server.readMessage(client.writeMessage(new byte[0]));
+        client.readMessage(server.writeMessage(new byte[0]));
+        client.split();
+
+        CryptoException e = assertThrows(CryptoException.class, client::split);
+        assertEquals("already split", e.getMessage());
     }
 }
