@@ -9,5 +9,4 @@ bin/
 .classpath
 .project
 .settings/
-spikes/fabric/run/
 fabric/mc-26/run/
