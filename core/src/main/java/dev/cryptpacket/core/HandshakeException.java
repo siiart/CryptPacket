@@ -9,7 +9,8 @@ public final class HandshakeException extends Exception {
         BAD_MESSAGE,
         PROTOCOL_VIOLATION,
         KEY_CHANGED,
-        UNTRUSTED_KEY
+        UNTRUSTED_KEY,
+        INTERNAL
     }
 
     private final Reason reason;

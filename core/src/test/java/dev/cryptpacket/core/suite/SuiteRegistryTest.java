@@ -1,0 +1,27 @@
+package dev.cryptpacket.core.suite;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class SuiteRegistryTest {
+
+    @Test
+    void rejectsInvalidSuiteIds() {
+        assertThrows(IllegalArgumentException.class, () -> SuiteRegistry.of(new NoiseNxSuite("../x")));
+        assertThrows(IllegalArgumentException.class, () -> SuiteRegistry.of(new NoiseNxSuite("Bad Id")));
+        assertThrows(IllegalArgumentException.class, () -> SuiteRegistry.of(new NoiseNxSuite("-leading")));
+    }
+
+    @Test
+    void rejectsDuplicateSuiteIds() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SuiteRegistry.of(new NoiseNxSuite("a"), new NoiseNxSuite("a")));
+    }
+
+    @Test
+    void findsRegisteredSuites() {
+        assertTrue(SuiteRegistry.defaults().find(NoiseNxSuite.DEFAULT_ID).isPresent());
+    }
+}

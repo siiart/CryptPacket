@@ -10,7 +10,10 @@ import dev.cryptpacket.core.record.RecordCipher;
  */
 public interface HandshakeSuite {
 
-    /** Wire id: lowercase letters, digits, and {@code . _ + -}, at most 64 characters. */
+    /**
+     * Wire id: lowercase letters, digits, and {@code . _ + -}, at most 64 characters,
+     * starting with a letter or digit. See {@link SuiteIds}.
+     */
     String id();
 
     StaticKey generateIdentity();

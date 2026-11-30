@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.cryptpacket.core.HandshakeException;
 import dev.cryptpacket.core.HandshakeException.Reason;
+import dev.cryptpacket.core.suite.SuiteRegistry;
+import dev.cryptpacket.core.trust.InMemoryTrustStore;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -68,6 +70,24 @@ class MessagesTest {
         assertFalse(Arrays.equals(Messages.prologue(helloA, "suite-a"), Messages.prologue(helloA, "suite-b")));
     }
 
+    @Test
+    void futureVersionHelloIsNotParsed() throws HandshakeException {
+        byte[] future = {2, (byte) 0xff, (byte) 0xff};
+        Messages.Hello hello = Messages.decodeHello(future);
+        assertEquals(2, hello.version());
+        assertEquals(List.of(), hello.suites());
+
+        ClientNegotiator client = new ClientNegotiator(SuiteRegistry.defaults(), ClientPolicy.defaults(),
+                new InMemoryTrustStore(), "server");
+        HandshakeException e = assertThrows(HandshakeException.class, () -> client.onHello(future));
+        assertEquals(Reason.UNSUPPORTED_VERSION, e.reason());
+    }
+
+    @Test
+    void rejectsEmptyHello() {
+        assertBad(() -> Messages.decodeHello(new byte[0]));
+        assertBad(() -> Messages.decodeHello(new byte[] {1}));
+    }
     private static void assertBad(org.junit.jupiter.api.function.Executable executable) {
         HandshakeException e = assertThrows(HandshakeException.class, executable);
         assertEquals(Reason.BAD_MESSAGE, e.reason());

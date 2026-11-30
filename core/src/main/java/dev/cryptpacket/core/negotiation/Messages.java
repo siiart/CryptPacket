@@ -2,13 +2,13 @@ package dev.cryptpacket.core.negotiation;
 
 import dev.cryptpacket.core.HandshakeException;
 import dev.cryptpacket.core.HandshakeException.Reason;
+import dev.cryptpacket.core.suite.SuiteIds;
 import java.io.ByteArrayOutputStream;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /** Wire format of the login-phase negotiation messages. */
 public final class Messages {
@@ -16,7 +16,6 @@ public final class Messages {
     public static final int PROTOCOL_VERSION = 1;
 
     private static final int MAX_SUITES = 16;
-    private static final Pattern SUITE_ID = Pattern.compile("[a-z0-9][a-z0-9._+-]{0,63}");
     private static final byte[] PROLOGUE_LABEL = "cryptpacket/1".getBytes(StandardCharsets.US_ASCII);
 
     private Messages() {
@@ -47,6 +46,9 @@ public final class Messages {
         try {
             ByteBuffer buffer = ByteBuffer.wrap(data);
             int version = buffer.get() & 0xff;
+            if (version != PROTOCOL_VERSION) {
+                return new Hello(version, List.of());
+            }
             int count = buffer.get() & 0xff;
             if (count == 0 || count > MAX_SUITES) {
                 throw bad("invalid suite count");
@@ -97,10 +99,7 @@ public final class Messages {
     }
 
     private static void writeSuite(ByteArrayOutputStream out, String suite) {
-        if (!SUITE_ID.matcher(suite).matches()) {
-            throw new IllegalArgumentException("invalid suite id: " + suite);
-        }
-        byte[] bytes = suite.getBytes(StandardCharsets.US_ASCII);
+        byte[] bytes = SuiteIds.require(suite).getBytes(StandardCharsets.US_ASCII);
         out.write(bytes.length);
         out.writeBytes(bytes);
     }
@@ -113,7 +112,7 @@ public final class Messages {
         byte[] bytes = new byte[length];
         buffer.get(bytes);
         String suite = new String(bytes, StandardCharsets.US_ASCII);
-        if (!SUITE_ID.matcher(suite).matches()) {
+        if (!SuiteIds.isValid(suite)) {
             throw bad("invalid suite id");
         }
         return suite;

@@ -3,6 +3,7 @@ package dev.cryptpacket.core.negotiation;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,8 @@ import dev.cryptpacket.core.suite.NoiseNxSuite;
 import dev.cryptpacket.core.suite.StaticKey;
 import dev.cryptpacket.core.suite.SuiteRegistry;
 import dev.cryptpacket.core.trust.InMemoryTrustStore;
+import dev.cryptpacket.core.trust.TrustDecision;
+import dev.cryptpacket.core.trust.TrustStore;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.UnaryOperator;
@@ -32,7 +35,7 @@ class NegotiationTest {
         return new ServerNegotiator(registry, offered, (HandshakeSuite suite) -> key);
     }
 
-    private ClientNegotiator client(List<String> accepted, boolean tofu, InMemoryTrustStore trust) {
+    private ClientNegotiator client(List<String> accepted, boolean tofu, TrustStore trust) {
         return new ClientNegotiator(registry, new ClientPolicy(accepted, tofu), trust, SERVER_ID);
     }
 
@@ -149,5 +152,147 @@ class NegotiationTest {
     void serverRejectsUnknownSuiteInConfiguration() {
         assertThrows(IllegalArgumentException.class,
                 () -> new ServerNegotiator(registry, List.of("does-not-exist"), s -> identity));
+    }
+
+    @Test
+    void serverRejectsInvalidOfferedLists() {
+        List<String> many = java.util.stream.IntStream.range(0, 17).mapToObj(i -> "suite-" + i).toList();
+        assertThrows(IllegalArgumentException.class, () -> new ServerNegotiator(registry, List.of(), s -> identity));
+        assertThrows(IllegalArgumentException.class, () -> new ServerNegotiator(registry, many, s -> identity));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ServerNegotiator(registry, List.of(SUITE_A, SUITE_A), s -> identity));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ServerNegotiator(registry, List.of("../x"), s -> identity));
+    }
+
+    @Test
+    void serverIsTerminalAfterFailedSelection() throws HandshakeException {
+        ServerNegotiator server = server(List.of(SUITE_A), identity);
+        ClientNegotiator client = client(List.of(SUITE_A), true, new InMemoryTrustStore());
+        byte[] valid = client.onHello(server.hello());
+        byte[] forged = Messages.encodeSelection(SUITE_B, new byte[32]);
+
+        assertEquals(Reason.NO_COMMON_SUITE,
+                assertThrows(HandshakeException.class, () -> server.onSelection(forged)).reason());
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> server.onSelection(valid)).reason());
+    }
+
+    @Test
+    void serverIsTerminalAfterFailedConfirmation() throws HandshakeException {
+        ServerNegotiator server = server(List.of(SUITE_A), identity);
+        ClientNegotiator client = client(List.of(SUITE_A), true, new InMemoryTrustStore());
+        server.onSelection(client.onHello(server.hello()));
+
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> server.onConfirmation(new byte[1])).reason());
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> server.onConfirmation(new byte[0])).reason());
+    }
+
+    @Test
+    void clientIsTerminalAfterFailedServerHandshake() throws HandshakeException {
+        InMemoryTrustStore trust = new InMemoryTrustStore();
+        run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A), true, trust), h -> h);
+
+        ServerNegotiator server = server(List.of(SUITE_A), new NoiseNxSuite().generateIdentity());
+        ClientNegotiator client = client(List.of(SUITE_A), true, trust);
+        byte[] query2 = server.onSelection(client.onHello(server.hello()));
+
+        assertEquals(Reason.KEY_CHANGED,
+                assertThrows(HandshakeException.class, () -> client.onServerHandshake(query2)).reason());
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> client.onServerHandshake(query2)).reason());
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> client.onHello(server.hello())).reason());
+    }
+
+    @Test
+    void serverConvertsUnexpectedExceptionsToInternal() throws HandshakeException {
+        IllegalStateException failure = new IllegalStateException("boom");
+        ServerNegotiator server = new ServerNegotiator(registry, List.of(SUITE_A), s -> {
+            throw failure;
+        });
+        ClientNegotiator client = client(List.of(SUITE_A), true, new InMemoryTrustStore());
+        byte[] selection = client.onHello(server.hello());
+
+        HandshakeException e = assertThrows(HandshakeException.class, () -> server.onSelection(selection));
+        assertEquals(Reason.INTERNAL, e.reason());
+        assertSame(failure, e.getCause());
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> server.onSelection(selection)).reason());
+    }
+
+    @Test
+    void clientConvertsUnexpectedExceptionsToInternal() throws HandshakeException {
+        TrustStore failing = new TrustStore() {
+            @Override
+            public TrustDecision check(String serverId, String suiteId, byte[] publicKey) {
+                throw new java.io.UncheckedIOException(new java.io.IOException("disk"));
+            }
+
+            @Override
+            public void remember(String serverId, String suiteId, byte[] publicKey) {
+            }
+
+            @Override
+            public boolean expectsSecure(String serverId) {
+                return false;
+            }
+        };
+        ServerNegotiator server = server(List.of(SUITE_A), identity);
+        ClientNegotiator client = client(List.of(SUITE_A), true, failing);
+        byte[] query2 = server.onSelection(client.onHello(server.hello()));
+
+        assertEquals(Reason.INTERNAL,
+                assertThrows(HandshakeException.class, () -> client.onServerHandshake(query2)).reason());
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> client.onServerHandshake(query2)).reason());
+    }
+
+    @Test
+    void nullPayloadsAreProtocolViolations() throws HandshakeException {
+        ServerNegotiator server = server(List.of(SUITE_A), identity);
+        server.hello();
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> server.onSelection(null)).reason());
+
+        ServerNegotiator server2 = server(List.of(SUITE_A), identity);
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> server2.onConfirmation(null)).reason());
+
+        ClientNegotiator client = client(List.of(SUITE_A), true, new InMemoryTrustStore());
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> client.onHello(null)).reason());
+
+        ClientNegotiator client2 = client(List.of(SUITE_A), true, new InMemoryTrustStore());
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> client2.onServerHandshake(null)).reason());
+    }
+
+    @Test
+    void transportsCanBeTakenOnlyOnce() throws HandshakeException {
+        ServerNegotiator server = server(List.of(SUITE_A), identity);
+        ClientNegotiator client = client(List.of(SUITE_A), true, new InMemoryTrustStore());
+        byte[] response2 = client.onServerHandshake(server.onSelection(client.onHello(server.hello())));
+        server.onConfirmation(response2);
+        client.transport();
+
+        assertThrows(IllegalStateException.class, client::transport);
+        assertEquals(Reason.PROTOCOL_VIOLATION,
+                assertThrows(HandshakeException.class, () -> server.onConfirmation(response2)).reason());
+    }
+
+    @Test
+    void doesNotPinAnotherSuiteForAServerWithAnExistingPin() throws HandshakeException {
+        InMemoryTrustStore trust = new InMemoryTrustStore();
+        run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h);
+        StaticKey other = new NoiseNxSuite().generateIdentity();
+
+        HandshakeException e = assertThrows(HandshakeException.class,
+                () -> run(server(List.of(SUITE_B), other), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h));
+
+        assertEquals(Reason.UNTRUSTED_KEY, e.reason());
+        assertEquals(TrustDecision.UNKNOWN, trust.check(SERVER_ID, SUITE_B, other.publicKey()));
     }
 }

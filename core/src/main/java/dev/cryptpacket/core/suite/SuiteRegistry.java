@@ -11,7 +11,7 @@ public final class SuiteRegistry {
 
     private SuiteRegistry(HandshakeSuite... suites) {
         for (HandshakeSuite suite : suites) {
-            if (this.suites.putIfAbsent(suite.id(), suite) != null) {
+            if (this.suites.putIfAbsent(SuiteIds.require(suite.id()), suite) != null) {
                 throw new IllegalArgumentException("duplicate suite id: " + suite.id());
             }
         }

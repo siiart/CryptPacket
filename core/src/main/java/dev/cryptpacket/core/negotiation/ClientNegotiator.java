@@ -12,10 +12,15 @@ import dev.cryptpacket.core.trust.TrustStore;
 /**
  * Client side of the negotiation. One instance per connection; not thread-safe.
  * Call order: {@link #onHello}, {@link #onServerHandshake}, {@link #transport()}.
+ * Any failure is terminal; later calls are rejected.
  */
 public final class ClientNegotiator {
 
     private static final byte[] EMPTY = new byte[0];
+
+    private interface Step<T> {
+        T run() throws HandshakeException;
+    }
 
     private final SuiteRegistry registry;
     private final ClientPolicy policy;
@@ -23,7 +28,9 @@ public final class ClientNegotiator {
     private final String serverId;
     private String suiteId;
     private HandshakeSuite.ClientSession session;
+    private boolean helloReceived;
     private boolean done;
+    private boolean failed;
 
     public ClientNegotiator(SuiteRegistry registry, ClientPolicy policy, TrustStore trust, String serverId) {
         this.registry = registry;
@@ -34,54 +41,98 @@ public final class ClientNegotiator {
 
     /** Consumes the first login query; returns the payload of the reply. */
     public byte[] onHello(byte[] payload) throws HandshakeException {
-        if (session != null) {
-            throw new HandshakeException(Reason.PROTOCOL_VIOLATION, "hello already received");
-        }
-        Messages.Hello hello = Messages.decodeHello(payload);
-        if (hello.version() != Messages.PROTOCOL_VERSION) {
-            throw new HandshakeException(Reason.UNSUPPORTED_VERSION, "server protocol version " + hello.version());
-        }
-        for (String candidate : hello.suites()) {
-            if (policy.acceptedSuites().contains(candidate) && registry.find(candidate).isPresent()) {
-                suiteId = candidate;
-                break;
+        return guarded(() -> {
+            requirePayload(payload);
+            if (helloReceived) {
+                throw new HandshakeException(Reason.PROTOCOL_VIOLATION, "hello already received");
             }
-        }
-        if (suiteId == null) {
-            throw new HandshakeException(Reason.NO_COMMON_SUITE, "no acceptable suite offered");
-        }
-        HandshakeSuite suite = registry.find(suiteId).orElseThrow();
-        session = suite.newClient(Messages.prologue(payload, suiteId));
-        return Messages.encodeSelection(suiteId, session.firstMessage());
+            helloReceived = true;
+            Messages.Hello hello = Messages.decodeHello(payload);
+            if (hello.version() != Messages.PROTOCOL_VERSION) {
+                throw new HandshakeException(Reason.UNSUPPORTED_VERSION,
+                        "server protocol version " + hello.version());
+            }
+            for (String candidate : hello.suites()) {
+                if (policy.acceptedSuites().contains(candidate) && registry.find(candidate).isPresent()) {
+                    suiteId = candidate;
+                    break;
+                }
+            }
+            if (suiteId == null) {
+                throw new HandshakeException(Reason.NO_COMMON_SUITE, "no acceptable suite offered");
+            }
+            HandshakeSuite suite = registry.find(suiteId).orElseThrow();
+            session = suite.newClient(Messages.prologue(payload, suiteId));
+            return Messages.encodeSelection(suiteId, session.firstMessage());
+        });
     }
 
     /** Consumes the second login query, verifies the pinned key; returns the payload of the reply. */
     public byte[] onServerHandshake(byte[] payload) throws HandshakeException {
-        if (session == null || done) {
-            throw new HandshakeException(Reason.PROTOCOL_VIOLATION, "unexpected server handshake");
-        }
-        session.receive(payload);
-        byte[] key = session.serverPublicKey();
-        switch (trust.check(serverId, suiteId, key)) {
-            case TRUSTED -> { }
-            case CHANGED -> throw new HandshakeException(Reason.KEY_CHANGED,
-                    "server key changed, now " + Fingerprint.of(key));
-            case UNKNOWN -> {
-                if (!policy.trustOnFirstUse()) {
-                    throw new HandshakeException(Reason.UNTRUSTED_KEY,
-                            "unknown server key " + Fingerprint.of(key));
-                }
-                trust.remember(serverId, suiteId, key);
+        return guarded(() -> {
+            requirePayload(payload);
+            if (session == null || done) {
+                throw new HandshakeException(Reason.PROTOCOL_VIOLATION, "unexpected server handshake");
             }
-        }
-        done = true;
-        return EMPTY;
+            session.receive(payload);
+            byte[] key = session.serverPublicKey();
+            switch (trust.check(serverId, suiteId, key)) {
+                case TRUSTED -> { }
+                case CHANGED -> throw new HandshakeException(Reason.KEY_CHANGED,
+                        "server key changed, now " + Fingerprint.of(key));
+                case UNKNOWN -> {
+                    if (!policy.trustOnFirstUse()) {
+                        throw new HandshakeException(Reason.UNTRUSTED_KEY,
+                                "unknown server key " + Fingerprint.of(key));
+                    }
+                    if (trust.expectsSecure(serverId)) {
+                        throw new HandshakeException(Reason.UNTRUSTED_KEY,
+                                "unknown key for a server with an existing pin " + Fingerprint.of(key));
+                    }
+                    trust.remember(serverId, suiteId, key);
+                }
+            }
+            done = true;
+            return EMPTY;
+        });
     }
 
+    /** Returns the record cipher to install; may be called once, after the negotiation succeeded. */
     public RecordCipher transport() {
-        if (!done) {
+        if (!done || failed) {
             throw new IllegalStateException("negotiation not finished");
         }
-        return session.transport();
+        if (session == null) {
+            throw new IllegalStateException("transport already taken");
+        }
+        RecordCipher transport = session.transport();
+        session = null;
+        return transport;
+    }
+
+    private <T> T guarded(Step<T> step) throws HandshakeException {
+        if (failed) {
+            throw new HandshakeException(Reason.PROTOCOL_VIOLATION, "negotiation failed");
+        }
+        try {
+            return step.run();
+        } catch (HandshakeException e) {
+            fail();
+            throw e;
+        } catch (RuntimeException e) {
+            fail();
+            throw new HandshakeException(Reason.INTERNAL, "internal error", e);
+        }
+    }
+
+    private void fail() {
+        failed = true;
+        session = null;
+    }
+
+    private static void requirePayload(byte[] payload) throws HandshakeException {
+        if (payload == null) {
+            throw new HandshakeException(Reason.PROTOCOL_VIOLATION, "missing payload");
+        }
     }
 }

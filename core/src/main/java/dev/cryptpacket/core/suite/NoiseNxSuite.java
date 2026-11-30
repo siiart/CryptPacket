@@ -106,7 +106,9 @@ public final class NoiseNxSuite implements HandshakeSuite {
         @Override
         public byte[] respond(byte[] firstMessage) throws HandshakeException {
             try {
-                noise.readMessage(firstMessage);
+                if (noise.readMessage(firstMessage).length != 0) {
+                    throw new HandshakeException(Reason.BAD_MESSAGE, "unexpected payload in first message");
+                }
                 byte[] reply = noise.writeMessage(NO_PAYLOAD);
                 transport = noise.split();
                 return reply;
