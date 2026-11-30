@@ -6,8 +6,8 @@ import dev.cryptpacket.core.record.RecordCipher;
 import dev.cryptpacket.core.suite.HandshakeSuite;
 import dev.cryptpacket.core.suite.SuiteRegistry;
 import dev.cryptpacket.core.trust.Fingerprint;
-import dev.cryptpacket.core.trust.TrustDecision;
 import dev.cryptpacket.core.trust.TrustStore;
+import java.util.Optional;
 
 /**
  * Client side of the negotiation. One instance per connection; not thread-safe.
@@ -75,23 +75,7 @@ public final class ClientNegotiator {
                 throw new HandshakeException(Reason.PROTOCOL_VIOLATION, "unexpected server handshake");
             }
             session.receive(payload);
-            byte[] key = session.serverPublicKey();
-            switch (trust.check(serverId, suiteId, key)) {
-                case TRUSTED -> { }
-                case CHANGED -> throw new HandshakeException(Reason.KEY_CHANGED,
-                        "server key changed, now " + Fingerprint.of(key));
-                case UNKNOWN -> {
-                    if (!policy.trustOnFirstUse()) {
-                        throw new HandshakeException(Reason.UNTRUSTED_KEY,
-                                "unknown server key " + Fingerprint.of(key));
-                    }
-                    if (trust.expectsSecure(serverId)) {
-                        throw new HandshakeException(Reason.UNTRUSTED_KEY,
-                                "unknown key for a server with an existing pin " + Fingerprint.of(key));
-                    }
-                    trust.remember(serverId, suiteId, key);
-                }
-            }
+            verifyServerKey(session.serverPublicKey());
             done = true;
             return EMPTY;
         });
@@ -108,6 +92,28 @@ public final class ClientNegotiator {
         RecordCipher transport = session.transport();
         session = null;
         return transport;
+    }
+
+    private void verifyServerKey(byte[] key) throws HandshakeException {
+        String fingerprint = Fingerprint.of(key);
+        Optional<String> pinned = trust.pinned(serverId, suiteId);
+        if (pinned.isEmpty()) {
+            if (!policy.trustOnFirstUse()) {
+                throw new HandshakeException(Reason.UNTRUSTED_KEY, "unknown server key " + fingerprint);
+            }
+            if (trust.expectsSecure(serverId)) {
+                throw new HandshakeException(Reason.UNTRUSTED_KEY,
+                        "unknown key for a server with an existing pin " + fingerprint);
+            }
+            if (trust.pinIfAbsent(serverId, suiteId, fingerprint)) {
+                return;
+            }
+            pinned = trust.pinned(serverId, suiteId);
+        }
+        if (pinned.isEmpty() || !pinned.get().equals(fingerprint)) {
+            throw new HandshakeException("server key changed, now " + fingerprint,
+                    new HandshakeException.KeyChange(serverId, suiteId, pinned.orElse(null), fingerprint));
+        }
     }
 
     private <T> T guarded(Step<T> step) throws HandshakeException {

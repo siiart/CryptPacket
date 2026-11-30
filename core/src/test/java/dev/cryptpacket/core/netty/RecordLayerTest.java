@@ -147,4 +147,44 @@ class RecordLayerTest {
         }
         return out.toByteArray();
     }
+
+    @Test
+    void deferredEncoderLeavesOnlyTheNextWriteInPlaintext() throws HandshakeException {
+        NoiseNxSuite suite = new NoiseNxSuite();
+        byte[] prologue = "deferred".getBytes(StandardCharsets.US_ASCII);
+        HandshakeSuite.ClientSession client = suite.newClient(prologue);
+        HandshakeSuite.ServerSession server = suite.newServer(prologue, suite.generateIdentity());
+        client.receive(server.respond(client.firstMessage()));
+        EmbeddedChannel channel = new EmbeddedChannel();
+        RecordLayer.installEncoderAfterNextWrite(channel.pipeline(), client.transport());
+
+        byte[] first = "response".getBytes(StandardCharsets.US_ASCII);
+        byte[] second = "after".getBytes(StandardCharsets.US_ASCII);
+        channel.writeOutbound(Unpooled.wrappedBuffer(first));
+        channel.writeOutbound(Unpooled.wrappedBuffer(second));
+
+        ByteBuf plain = channel.readOutbound();
+        assertArrayEquals(first, ByteBufUtil.getBytes(plain));
+        ByteBuf sealed = channel.readOutbound();
+        assertTrue(sealed.readableBytes() > second.length);
+        assertTrue(channel.pipeline().get(RecordLayer.ENCODER_NAME) instanceof RecordEncoder);
+    }
+
+    @Test
+    void detectsBytesLeftInAFrameDecoder() throws HandshakeException {
+        class Holder extends io.netty.handler.codec.ByteToMessageDecoder {
+            @Override
+            protected void decode(io.netty.channel.ChannelHandlerContext ctx, ByteBuf in,
+                    java.util.List<Object> out) {
+            }
+        }
+        EmbeddedChannel channel = new EmbeddedChannel(new Holder());
+        RecordLayer.requireNoPendingInput(channel.pipeline());
+
+        channel.writeInbound(Unpooled.wrappedBuffer(new byte[] {1, 2, 3}));
+
+        HandshakeException e = assertThrows(HandshakeException.class,
+                () -> RecordLayer.requireNoPendingInput(channel.pipeline()));
+        assertEquals(HandshakeException.Reason.PROTOCOL_VIOLATION, e.reason());
+    }
 }

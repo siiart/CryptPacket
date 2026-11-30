@@ -1,7 +1,14 @@
 package dev.cryptpacket.core.netty;
 
+import dev.cryptpacket.core.HandshakeException;
+import dev.cryptpacket.core.HandshakeException.Reason;
 import dev.cryptpacket.core.record.RecordCipher;
+import io.netty.buffer.ByteBuf;
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelPipeline;
+import io.netty.handler.codec.ByteToMessageDecoder;
+import java.lang.reflect.Method;
+import java.util.Map;
 
 /** Installs the record layer at the head of a pipeline, outside any existing handlers. */
 public final class RecordLayer {
@@ -20,8 +27,39 @@ public final class RecordLayer {
         pipeline.addFirst(ENCODER_NAME, new RecordEncoder(cipher));
     }
 
+    /**
+     * Installs an encoder that leaves the next outbound write in plaintext and seals everything after it.
+     * Used by the client, whose final handshake response must be sent before the layer starts.
+     */
+    public static void installEncoderAfterNextWrite(ChannelPipeline pipeline, RecordCipher cipher) {
+        pipeline.addFirst(ENCODER_NAME, new DeferredEncoder(cipher));
+    }
+
     public static void install(ChannelPipeline pipeline, RecordCipher cipher) {
         installDecoder(pipeline, cipher);
         installEncoder(pipeline, cipher);
+    }
+
+    /**
+     * Fails if any frame decoder in the pipeline still holds unconsumed bytes. Such bytes arrived before the
+     * layer was installed, so they would bypass it and be processed as plaintext.
+     */
+    public static void requireNoPendingInput(ChannelPipeline pipeline) throws HandshakeException {
+        try {
+            for (Map.Entry<String, ChannelHandler> entry : pipeline) {
+                if (entry.getValue() instanceof ByteToMessageDecoder decoder && pendingBytes(decoder) > 0) {
+                    throw new HandshakeException(Reason.PROTOCOL_VIOLATION,
+                            "plaintext followed the handshake in " + entry.getKey());
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            throw new HandshakeException(Reason.INTERNAL, "cannot inspect pending input", e);
+        }
+    }
+
+    private static int pendingBytes(ByteToMessageDecoder decoder) throws ReflectiveOperationException {
+        Method internal = ByteToMessageDecoder.class.getDeclaredMethod("internalBuffer");
+        internal.setAccessible(true);
+        return ((ByteBuf) internal.invoke(decoder)).readableBytes();
     }
 }

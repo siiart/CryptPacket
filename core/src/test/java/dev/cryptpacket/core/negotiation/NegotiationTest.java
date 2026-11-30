@@ -15,7 +15,7 @@ import dev.cryptpacket.core.suite.NoiseNxSuite;
 import dev.cryptpacket.core.suite.StaticKey;
 import dev.cryptpacket.core.suite.SuiteRegistry;
 import dev.cryptpacket.core.trust.InMemoryTrustStore;
-import dev.cryptpacket.core.trust.TrustDecision;
+import dev.cryptpacket.core.trust.Fingerprint;
 import dev.cryptpacket.core.trust.TrustStore;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -227,12 +227,17 @@ class NegotiationTest {
     void clientConvertsUnexpectedExceptionsToInternal() throws HandshakeException {
         TrustStore failing = new TrustStore() {
             @Override
-            public TrustDecision check(String serverId, String suiteId, byte[] publicKey) {
+            public java.util.Optional<String> pinned(String serverId, String suiteId) {
                 throw new java.io.UncheckedIOException(new java.io.IOException("disk"));
             }
 
             @Override
-            public void remember(String serverId, String suiteId, byte[] publicKey) {
+            public boolean pinIfAbsent(String serverId, String suiteId, String fingerprint) {
+                return true;
+            }
+
+            @Override
+            public void replace(String serverId, String suiteId, String fingerprint) {
             }
 
             @Override
@@ -293,6 +298,37 @@ class NegotiationTest {
                 () -> run(server(List.of(SUITE_B), other), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h));
 
         assertEquals(Reason.UNTRUSTED_KEY, e.reason());
-        assertEquals(TrustDecision.UNKNOWN, trust.check(SERVER_ID, SUITE_B, other.publicKey()));
+        assertTrue(trust.pinned(SERVER_ID, SUITE_B).isEmpty());
+    }
+
+    @Test
+    void keyChangeCarriesBothFingerprintsAndCanBeApproved() throws HandshakeException {
+        InMemoryTrustStore trust = new InMemoryTrustStore();
+        run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A), true, trust), h -> h);
+        StaticKey other = new NoiseNxSuite().generateIdentity();
+
+        HandshakeException e = assertThrows(HandshakeException.class,
+                () -> run(server(List.of(SUITE_A), other), client(List.of(SUITE_A), true, trust), h -> h));
+
+        assertEquals(Reason.KEY_CHANGED, e.reason());
+        assertEquals(Fingerprint.of(identity.publicKey()), e.keyChange().pinnedFingerprint());
+        assertEquals(Fingerprint.of(other.publicKey()), e.keyChange().presentedFingerprint());
+        assertEquals(SERVER_ID, e.keyChange().serverId());
+        assertEquals(SUITE_A, e.keyChange().suiteId());
+
+        trust.replace(SERVER_ID, SUITE_A, e.keyChange().presentedFingerprint());
+        run(server(List.of(SUITE_A), other), client(List.of(SUITE_A), true, trust), h -> h);
+    }
+
+    @Test
+    void preRegisteredFingerprintIsEnforcedEvenWithoutTrustOnFirstUse() throws HandshakeException {
+        InMemoryTrustStore trust = new InMemoryTrustStore();
+        trust.pinIfAbsent(SERVER_ID, SUITE_A, Fingerprint.of(identity.publicKey()));
+        run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A), false, trust), h -> h);
+
+        StaticKey other = new NoiseNxSuite().generateIdentity();
+        HandshakeException e = assertThrows(HandshakeException.class,
+                () -> run(server(List.of(SUITE_A), other), client(List.of(SUITE_A), false, trust), h -> h));
+        assertEquals(Reason.KEY_CHANGED, e.reason());
     }
 }

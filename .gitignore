@@ -5,3 +5,8 @@ build/
 .tmp/
 spikes/docker/proxy/
 spikes/docker/proxy*/
+.serena/
+bin/
+.classpath
+.project
+.settings/

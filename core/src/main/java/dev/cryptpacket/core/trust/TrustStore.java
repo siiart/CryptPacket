@@ -1,11 +1,17 @@
 package dev.cryptpacket.core.trust;
 
-/** Client-side pins of server identity keys. */
+import java.util.Optional;
+
+/** Client-side pins of server identity keys, stored as {@link Fingerprint} strings. */
 public interface TrustStore {
 
-    TrustDecision check(String serverId, String suiteId, byte[] publicKey);
+    Optional<String> pinned(String serverId, String suiteId);
 
-    void remember(String serverId, String suiteId, byte[] publicKey);
+    /** Atomically stores the fingerprint unless one exists for the server and suite; true if stored. */
+    boolean pinIfAbsent(String serverId, String suiteId, String fingerprint);
+
+    /** Overwrites a pin after the user explicitly approved a changed key. */
+    void replace(String serverId, String suiteId, String fingerprint);
 
     /** True once any key has been pinned for the server; used to refuse downgrades. */
     boolean expectsSecure(String serverId);

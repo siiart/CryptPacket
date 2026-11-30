@@ -79,11 +79,10 @@ public final class SpikePlugin {
         try {
             RecordCipher cipher = negotiator.onConfirmation(confirmation);
             Channel channel = channelOf(login);
-            int pending = pendingFrameBytes(channel);
-            logger.info("[{}] installing record layer, in event loop: {}, pending bytes in frame-decoder: {}", user,
-                    channel.eventLoop().inEventLoop(), pending);
-            if (pending > 0) {
-                logger.warn("[{}] plaintext bytes followed the confirmation; refusing to upgrade", user);
+            try {
+                RecordLayer.requireNoPendingInput(channel.pipeline());
+            } catch (HandshakeException e) {
+                logger.warn("[{}] refusing to upgrade: {}", user, e.getMessage());
                 close(login);
                 return;
             }
@@ -101,13 +100,6 @@ public final class SpikePlugin {
         } catch (ReflectiveOperationException | RuntimeException e) {
             logger.warn("could not close the connection", e);
         }
-    }
-
-    private static int pendingFrameBytes(Channel channel) throws ReflectiveOperationException {
-        io.netty.channel.ChannelHandler decoder = channel.pipeline().get("frame-decoder");
-        Method internal = io.netty.handler.codec.ByteToMessageDecoder.class.getDeclaredMethod("internalBuffer");
-        internal.setAccessible(true);
-        return ((io.netty.buffer.ByteBuf) internal.invoke(decoder)).readableBytes();
     }
 
     private static Channel channelOf(LoginPhaseConnection login) throws ReflectiveOperationException {
