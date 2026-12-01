@@ -3,6 +3,7 @@ package dev.cryptpacket.fabric;
 import dev.cryptpacket.core.HandshakeException;
 import dev.cryptpacket.fabric.common.ClientLoginFlow;
 import dev.cryptpacket.fabric.common.ClientRuntime;
+import dev.cryptpacket.fabric.common.LocalPeer;
 import dev.cryptpacket.fabric.common.ServerId;
 import dev.cryptpacket.fabric.mixin.CommonListenerAccessor;
 import dev.cryptpacket.fabric.mixin.ConnectionAccessor;
@@ -76,7 +77,10 @@ public final class CryptPacketClient implements ClientModInitializer {
 
     private static boolean refuseIfNeeded(Connection connection, String serverId) {
         Optional<String> reason = runtime.blockedReason();
-        if (reason.isEmpty()) {
+        if (reason.isPresent()) {
+            // Unreadable trust data cannot be checked, but nobody sits between this machine and itself.
+            reason = isLocal(connection) ? Optional.empty() : reason;
+        } else {
             reason = runtime.guard().refusal(serverId, channelOf(connection));
         }
         reason.ifPresent(message -> {
@@ -90,8 +94,15 @@ public final class CryptPacketClient implements ClientModInitializer {
             FriendlyByteBuf buf) {
         Connection connection = ((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection();
         ClientLoginFlow flow = FLOWS.get(handler);
-        if (flow == null || runtime.blockedReason().isPresent()) {
-            return refuse(connection, runtime.blockedReason().orElse("no login state"));
+        if (runtime.blockedReason().isPresent()) {
+            if (isLocal(connection)) {
+                LOG.warn("event=blocked_local_passthrough reason={}", runtime.blockedReason().get());
+                return CompletableFuture.completedFuture(null);
+            }
+            return refuse(connection, runtime.blockedReason().get());
+        }
+        if (flow == null) {
+            return refuse(connection, "no login state");
         }
         try {
             byte[] reply = flow.onHello(read(buf));
@@ -149,6 +160,10 @@ public final class CryptPacketClient implements ClientModInitializer {
         } catch (IllegalArgumentException e) {
             return String.valueOf(connection.getRemoteAddress());
         }
+    }
+
+    private static boolean isLocal(Connection connection) {
+        return LocalPeer.isLocal(channelOf(connection).remoteAddress());
     }
 
     private static Channel channelOf(Connection connection) {

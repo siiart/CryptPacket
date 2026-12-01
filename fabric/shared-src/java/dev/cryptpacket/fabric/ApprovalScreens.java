@@ -9,9 +9,13 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Adds "Trust the new key..." to the disconnect screen after a key change, behind a confirmation. */
 final class ApprovalScreens {
+
+    private static final Logger LOG = LoggerFactory.getLogger("cryptpacket");
 
     private ApprovalScreens() {
     }
@@ -37,8 +41,8 @@ final class ApprovalScreens {
                 + "\nPresented: " + request.presentedFingerprint()
                 + "\nAccept only if the server operator published the presented fingerprint.");
         return new ConfirmScreen(accepted -> {
-            if (accepted) {
-                runtime.approvals().approve(request, runtime.trust());
+            if (accepted && !runtime.approvals().approve(request, runtime.trust())) {
+                LOG.warn("event=approval_superseded server={}", request.serverId());
             }
             McCompat.showScreen(client, parent);
         }, Component.literal("Trust the new server key?"), message);
