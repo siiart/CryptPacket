@@ -11,8 +11,14 @@ version = '0.1.0+1.21'
 def fabricApi = [
 	'1.21'   : '0.102.0+1.21',
 	'1.21.1' : '0.116.18+1.21.1',
+	'1.21.2' : '0.106.1+1.21.2',
+	'1.21.3' : '0.114.1+1.21.3',
 	'1.21.4' : '0.119.4+1.21.4',
+	'1.21.5' : '0.128.2+1.21.5',
+	'1.21.6' : '0.128.2+1.21.6',
+	'1.21.7' : '0.129.0+1.21.7',
 	'1.21.8' : '0.136.1+1.21.8',
+	'1.21.9' : '0.134.1+1.21.9',
 	'1.21.10': '0.138.4+1.21.10',
 	'1.21.11': '0.141.6+1.21.11',
 ]
@@ -23,6 +29,9 @@ def mc = fabricApi.containsKey(requested) ? requested : '1.21'
 def withHarness = providers.gradleProperty('withHarness').map { it.toBoolean() }.getOrElse(false)
 // -PprodJar=<path> runs that prebuilt jar in runProductionClient instead of this build's output.
 def prodJar = providers.gradleProperty('prodJar').getOrNull()
+// -PnoMods=true runs the production client without any mod; -PquickPlay=<host:port> joins that server at startup.
+def noMods = providers.gradleProperty('noMods').map { it.toBoolean() }.getOrElse(false)
+def quickPlay = providers.gradleProperty('quickPlay').getOrNull()
 
 sourceSets.main.java.srcDir('../shared-src/java')
 
@@ -70,6 +79,12 @@ tasks.register('runProductionClient', ClientProductionRunTask) {
 	jvmArgs.addAll(harnessProperties.collect { key, value -> "-D${key}=${value}".toString() })
 	if (prodJar != null) {
 		mods.setFrom(files(prodJar), configurations.productionRuntimeMods)
+	}
+	if (noMods) {
+		mods.setFrom()
+	}
+	if (quickPlay != null) {
+		programArgs.addAll('--quickPlayPath', 'quickplay.json', '--quickPlayMultiplayer', quickPlay)
 	}
 }
 

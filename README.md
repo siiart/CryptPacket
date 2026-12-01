@@ -65,19 +65,28 @@ With `trustOnFirstUse` set to `false`, unknown servers are not pinned automatica
 
 ### Verified versions
 
-Each version below was tested on a real client against the Docker stack, passing the 13 checks of `integration/verify-fabric.ps1`:
+All of these ran on a real client against the Docker stack with a fake session server.
 
-- The `+1.21` jar on Minecraft 1.21, 1.21.1, 1.21.4, 1.21.8, 1.21.10 and 1.21.11. These runs used a production-like runtime: the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar).
-- The `+26` jar on Minecraft 26.1, 26.1.2 and 26.2 (production-like runtime, one jar compiled against 26.1) and on 26.3 (development client). Minecraft 26.1.1 is within the supported range but untested. The 26.3 production-like client crashed at startup on the test machine in about half of the launches, with and without CryptPacket (native access violations), so that mode could not be run to completion in one go; every scenario that did start passed.
+Full check (the 13 checks of `integration/verify-fabric.ps1`):
 
-Minecraft 1.21.2, 1.21.3, 1.21.5, 1.21.6, 1.21.7 and 1.21.9 are expected to work with the 1.21.x jar (same intermediary classes and API signatures) but have not been tested.
+- The `+1.21` jar on Minecraft 1.21.4, 1.21.8 and 1.21.11, in a production-like runtime: the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar). The 1.21.4 run used Velocity 3.4.0, the others Velocity 4.3.1.
+- The `+26` jar on Minecraft 26.1 and 26.3, on development clients.
+
+Short check (`integration/smoke-fabric.ps1`: the client starts, negotiates encryption and joins the world through the proxy), production-like runtime:
+
+- The `+1.21` jar on every release from 1.21 through 1.21.10 (1.21, 1.21.1 to 1.21.7, 1.21.9 and 1.21.10), which together with the full checks covers 1.21 through 1.21.11.
+- The `+26` jar on 26.1, 26.1.1, 26.1.2 and 26.2 (one jar compiled against 26.1).
+
+The 26.3 production-like client crashed at startup on the test machine in about half of the launches, with and without CryptPacket (native access violations), so that mode could not be run to completion in one go; every scenario that did start passed.
+
+A client without any mod (Fabric Loader only) joins a proxy that has the plugin installed: checked on 1.21.8 (`smoke-fabric.ps1 -Mode vanilla`).
 
 Not verified:
 
 - Real Mojang authentication (the tests used a fake session server).
 - Launchers such as the official launcher or Prism.
 - Coexistence with other mods.
-- The approval button after a suite change (unit-tested only). Approving a changed key and reconnecting was clicked through by hand on 26.3.
+- The approval button after a suite change (unit-tested only). Approving a changed key and the automatic reconnect were clicked through by hand on 26.3 and 1.21.11; cancelling the countdown by leaving the screen on 26.3 only.
 
 ## Limits
 
@@ -93,6 +102,8 @@ Not verified:
   - `-McVersion`: Minecraft version of the client and the backend server (default: 26.3; always set it for the 1.21.x jar).
   - `-Task`: Gradle task that launches the client (default `runClient`; `runProductionClient` runs a prebuilt jar in a production-like runtime).
   - `-GradleArgs`: extra Gradle arguments.
+- `integration/smoke-fabric.ps1` is the short version: one client launch per Minecraft version (`-Versions`), either with the harness jar (`-Mode mod`: encrypts and joins) or with no mod at all (`-Mode vanilla`: joins the world). It builds the harness jars itself.
+- Both scripts and `verify-velocity.ps1` run against Velocity 4.x by default. For Velocity 3.x set `PROXY_DIR=proxy-v3` and `VELOCITY_VERSION=3.4.0-SNAPSHOT` in the environment (a proxy directory next to `integration/docker/proxy`, with its `lobby` server set to `minecraft:25565`).
 
 Example: verify the 1.21.x jar on Minecraft 1.21.8. First build a verification jar that includes the development harness and copy it, because later builds overwrite it:
 

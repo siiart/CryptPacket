@@ -4,7 +4,9 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $compose = Join-Path $PSScriptRoot "docker\compose.yml"
 $client = Join-Path $PSScriptRoot "client\build\install\client\bin\client.bat"
-$configFile = Join-Path $PSScriptRoot "docker\proxy\plugins\cryptpacket\config.toml"
+# PROXY_DIR selects another proxy directory (e.g. proxy-v3 with VELOCITY_VERSION=3.4.0-SNAPSHOT for Velocity 3.x).
+$proxyDir = if ($env:PROXY_DIR) { $env:PROXY_DIR } else { "proxy" }
+$configFile = Join-Path $PSScriptRoot "docker\$proxyDir\plugins\cryptpacket\config.toml"
 $failed = 0
 
 function Write-Config([bool]$require) {

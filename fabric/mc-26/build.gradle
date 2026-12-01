@@ -14,6 +14,7 @@ base {
 // Compile against the oldest supported version (26.1); -Pmc=<version> only selects the runtime to launch.
 def fabricApi = [
 	'26.1'  : '0.145.1+26.1',
+	'26.1.1': '0.145.4+26.1.1',
 	'26.1.2': '0.155.3+26.1.2',
 	'26.2'  : '0.161.0+26.2',
 	'26.3'  : '0.167.0+26.3',
@@ -25,6 +26,9 @@ def mc = fabricApi.containsKey(requested) ? requested : '26.1'
 def withHarness = providers.gradleProperty('withHarness').map { it.toBoolean() }.getOrElse(false)
 // -PprodJar=<path> runs that prebuilt jar in runProductionClient instead of this build's output.
 def prodJar = providers.gradleProperty('prodJar').getOrNull()
+// -PnoMods=true runs the production client without any mod; -PquickPlay=<host:port> joins that server at startup.
+def noMods = providers.gradleProperty('noMods').map { it.toBoolean() }.getOrElse(false)
+def quickPlay = providers.gradleProperty('quickPlay').getOrNull()
 
 def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir', 'keepOpen'].collectEntries {
 	[it, System.getProperty("cryptpacket.${it}")]
@@ -67,6 +71,12 @@ tasks.register('runProductionClient', ClientProductionRunTask) {
 	jvmArgs.addAll(harnessProperties.collect { key, value -> "-D${key}=${value}".toString() })
 	if (prodJar != null) {
 		mods.setFrom(files(prodJar), configurations.productionRuntimeMods)
+	}
+	if (noMods) {
+		mods.setFrom()
+	}
+	if (quickPlay != null) {
+		programArgs.addAll('--quickPlayPath', 'quickplay.json', '--quickPlayMultiplayer', quickPlay)
 	}
 }
 

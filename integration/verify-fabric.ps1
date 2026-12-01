@@ -13,7 +13,9 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $compose = Join-Path $PSScriptRoot "docker\compose.yml"
-$pluginDir = Join-Path $PSScriptRoot "docker\proxy\plugins\cryptpacket"
+# PROXY_DIR selects another proxy directory (e.g. proxy-v3 with VELOCITY_VERSION=3.4.0-SNAPSHOT for Velocity 3.x).
+$proxyDir = if ($env:PROXY_DIR) { $env:PROXY_DIR } else { "proxy" }
+$pluginDir = Join-Path $PSScriptRoot "docker\$proxyDir\plugins\cryptpacket"
 $label = if ($McVersion) { "$($Project.Split(':')[-1])-$McVersion-$Task" } else { "" }
 $work = Join-Path $root ".tmp\fabric-verify$(if ($label) { "-$label" })"
 # The up-front build compiles against the project's default version; -Pmc only applies to the launched task.
