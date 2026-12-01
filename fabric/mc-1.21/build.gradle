@@ -1,0 +1,89 @@
+import net.fabricmc.loom.task.prod.ClientProductionRunTask
+
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version '1.19.6'
+}
+
+group = 'dev.cryptpacket'
+version = '0.1.0-SNAPSHOT'
+
+// Compile against the oldest supported version (1.21); -Pmc=<version> only selects the runtime to launch.
+def fabricApi = [
+	'1.21'   : '0.102.0+1.21',
+	'1.21.1' : '0.116.18+1.21.1',
+	'1.21.4' : '0.119.4+1.21.4',
+	'1.21.8' : '0.136.1+1.21.8',
+	'1.21.10': '0.138.4+1.21.10',
+	'1.21.11': '0.141.6+1.21.11',
+]
+def mc = providers.gradleProperty('mc').getOrElse('1.21')
+// -PwithHarness=true keeps the development harness in the jar (verification builds only; never publish it).
+def withHarness = providers.gradleProperty('withHarness').map { it.toBoolean() }.getOrElse(false)
+// -PprodJar=<path> runs that prebuilt jar in runProductionClient instead of this build's output.
+def prodJar = providers.gradleProperty('prodJar').getOrNull()
+
+sourceSets.main.java.srcDir('../shared-src/java')
+
+base {
+	archivesName = 'cryptpacket-fabric-1.21.x'
+}
+
+def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir', 'keepOpen'].collectEntries {
+	[it, System.getProperty("cryptpacket.${it}")]
+}.findAll { it.value != null }
+
+def harnessProperties = passthrough.collectEntries { key, value -> ["cryptpacket.${key}", value] }
+if (passthrough.containsKey('autoconnect')) {
+	// The harness logs in against the fake session server of integration/docker.
+	// authlib 10 (26.x) reads the discovery document; authlib 6/7 (1.21.x) needs every host property set.
+	harnessProperties['minecraft.api.discovery.host'] = 'http://localhost:8089/minecraft/client'
+	['auth', 'account', 'session', 'services', 'profiles'].each {
+		harnessProperties["minecraft.api.${it}.host"] = 'http://localhost:8089'
+	}
+}
+
+loom.runs.configureEach { run ->
+	if (run.name == 'client') {
+		harnessProperties.each { key, value -> run.property(key, value) }
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${mc}"
+	mappings loom.officialMojangMappings()
+	modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApi[mc]}"
+	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${fabricApi[mc]}"
+
+	implementation project(':fabric:common')
+	implementation project(':core')
+	include project(':fabric:common')
+	include project(':core')
+}
+
+tasks.register('runProductionClient', ClientProductionRunTask) {
+	runDir = layout.projectDirectory.dir("run-prod-${mc}")
+	// Identical arguments (e.g. reconnect after first connect) must still launch the game.
+	outputs.upToDateWhen { false }
+	jvmArgs.addAll(harnessProperties.collect { key, value -> "-D${key}=${value}".toString() })
+	if (prodJar != null) {
+		mods.setFrom(files(prodJar), configurations.productionRuntimeMods)
+	}
+}
+
+processResources {
+	inputs.property 'version', project.version
+	filesMatching('fabric.mod.json') {
+		expand 'version': project.version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 21
+}
+
+jar {
+	if (!withHarness) {
+		exclude 'dev/cryptpacket/fabric/harness/**'
+	}
+}

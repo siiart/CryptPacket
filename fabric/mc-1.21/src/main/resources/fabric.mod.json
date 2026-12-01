@@ -1,0 +1,20 @@
+{
+	"schemaVersion": 1,
+	"id": "cryptpacket",
+	"version": "${version}",
+	"name": "CryptPacket",
+	"description": "Authenticated encryption between Minecraft clients and the proxy.",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["dev.cryptpacket.fabric.CryptPacketClient"]
+	},
+	"mixins": [
+		{ "config": "cryptpacket.mixins.json", "environment": "client" }
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": ">=1.21 <1.22",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
