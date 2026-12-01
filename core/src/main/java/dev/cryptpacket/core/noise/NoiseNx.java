@@ -7,7 +7,7 @@ import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
- * Noise_NX_25519_ChaChaPoly_SHA256 handshake. A single instance performs one
+ * Noise_NX_25519_&lt;cipher&gt;_SHA256 handshake. A single instance performs one
  * handshake; discard it after any failure.
  *
  * <pre>
@@ -17,13 +17,13 @@ import java.util.function.Supplier;
  */
 public final class NoiseNx {
 
-    public static final String PROTOCOL_NAME = "Noise_NX_25519_ChaChaPoly_SHA256";
+    public static final String PROTOCOL_NAME = protocolName(NoiseCipher.CHACHA_POLY);
 
     private static final int DH_LENGTH = X25519.KEY_LENGTH;
     private static final int ENCRYPTED_STATIC_LENGTH = DH_LENGTH + CipherState.TAG_LENGTH;
 
     private final boolean initiator;
-    private final SymmetricState symmetric = new SymmetricState(PROTOCOL_NAME);
+    private final SymmetricState symmetric;
     private final Supplier<X25519.KeyPair> ephemeralSource;
     private final X25519.KeyPair staticKey;
     private X25519.KeyPair ephemeral;
@@ -32,29 +32,51 @@ public final class NoiseNx {
     private int step;
     private boolean split;
 
-    private NoiseNx(boolean initiator, byte[] prologue, X25519.KeyPair staticKey,
+    private NoiseNx(NoiseCipher cipher, boolean initiator, byte[] prologue, X25519.KeyPair staticKey,
             Supplier<X25519.KeyPair> ephemeralSource) {
+        this.symmetric = new SymmetricState(protocolName(cipher), cipher);
         this.initiator = initiator;
         this.staticKey = staticKey;
         this.ephemeralSource = ephemeralSource;
         symmetric.mixHash(prologue);
     }
 
+    public static String protocolName(NoiseCipher cipher) {
+        return "Noise_NX_25519_" + cipher.noiseName() + "_SHA256";
+    }
+
     public static NoiseNx initiator(byte[] prologue) {
-        return initiator(prologue, X25519::generate);
+        return initiator(NoiseCipher.CHACHA_POLY, prologue);
+    }
+
+    public static NoiseNx initiator(NoiseCipher cipher, byte[] prologue) {
+        return initiator(cipher, prologue, X25519::generate);
     }
 
     public static NoiseNx initiator(byte[] prologue, Supplier<X25519.KeyPair> ephemeralSource) {
-        return new NoiseNx(true, prologue, null, ephemeralSource);
+        return initiator(NoiseCipher.CHACHA_POLY, prologue, ephemeralSource);
+    }
+
+    public static NoiseNx initiator(NoiseCipher cipher, byte[] prologue, Supplier<X25519.KeyPair> ephemeralSource) {
+        return new NoiseNx(cipher, true, prologue, null, ephemeralSource);
     }
 
     public static NoiseNx responder(byte[] prologue, X25519.KeyPair staticKey) {
-        return responder(prologue, staticKey, X25519::generate);
+        return responder(NoiseCipher.CHACHA_POLY, prologue, staticKey);
+    }
+
+    public static NoiseNx responder(NoiseCipher cipher, byte[] prologue, X25519.KeyPair staticKey) {
+        return responder(cipher, prologue, staticKey, X25519::generate);
     }
 
     public static NoiseNx responder(byte[] prologue, X25519.KeyPair staticKey,
             Supplier<X25519.KeyPair> ephemeralSource) {
-        return new NoiseNx(false, prologue, staticKey, ephemeralSource);
+        return responder(NoiseCipher.CHACHA_POLY, prologue, staticKey, ephemeralSource);
+    }
+
+    public static NoiseNx responder(NoiseCipher cipher, byte[] prologue, X25519.KeyPair staticKey,
+            Supplier<X25519.KeyPair> ephemeralSource) {
+        return new NoiseNx(cipher, false, prologue, staticKey, ephemeralSource);
     }
 
     public byte[] writeMessage(byte[] payload) {

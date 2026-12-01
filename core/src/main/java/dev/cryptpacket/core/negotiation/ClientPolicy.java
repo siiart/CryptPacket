@@ -16,6 +16,6 @@ public record ClientPolicy(List<String> acceptedSuites, boolean trustOnFirstUse)
     }
 
     public static ClientPolicy defaults() {
-        return new ClientPolicy(List.of(NoiseNxSuite.DEFAULT_ID), true);
+        return new ClientPolicy(List.of(NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.AES_GCM_ID), true);
     }
 }

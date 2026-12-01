@@ -20,6 +20,8 @@ suites = ["noise-nx-25519-chachapoly-sha256"]
 require-encryption = false
 ```
 
+Available suites: `noise-nx-25519-chachapoly-sha256` (ChaCha20-Poly1305, the default) and `noise-nx-25519-aesgcm-sha256` (AES-256-GCM). Both use Noise NX with X25519 and SHA-256, so they differ only in the cipher. Clients accept both by default. Each suite has its own server key and fingerprint, and clients pin them per suite. When you change `suites`, clients that pinned only the old suite are asked to trust the new one (see [Fabric client](#fabric-client)).
+
 `require-encryption = true` disconnects clients without CryptPacket support and tells them why ("This server requires CryptPacket encryption...").
 
 The identity key is stored in `plugins/cryptpacket/keys/`. Keep it private; if it is replaced, clients that pinned the old key will refuse to connect until they approve the new fingerprint.
@@ -54,7 +56,7 @@ The debug screen (F3) shows `CryptPacket: encrypted (<suite>)` or `CryptPacket: 
 `config/cryptpacket.json` is optional (these are the defaults):
 
 ```json
-{"trustOnFirstUse": true, "suites": ["noise-nx-25519-chachapoly-sha256"]}
+{"trustOnFirstUse": true, "suites": ["noise-nx-25519-chachapoly-sha256", "noise-nx-25519-aesgcm-sha256"]}
 ```
 
 With `trustOnFirstUse` set to `false`, unknown servers are not pinned automatically; add the fingerprint to `trust.json` yourself before connecting:
@@ -86,7 +88,7 @@ Not verified:
 - Real Mojang authentication (the tests used a fake session server).
 - Launchers such as the official launcher or Prism.
 - Coexistence with other mods.
-- The approval button after a suite change (unit-tested only). Approving a changed key and the automatic reconnect were clicked through by hand on 26.3 and 1.21.11; cancelling the countdown by leaving the screen on 26.3 only.
+- Approving a changed key, approving a suite change and the automatic reconnect were clicked through by hand on 26.3 (the suite change with AES-GCM), and on 1.21.11 for the key change; cancelling the countdown by leaving the screen on 26.3 only.
 
 ## Limits
 

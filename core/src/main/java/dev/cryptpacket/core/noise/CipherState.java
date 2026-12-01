@@ -1,33 +1,32 @@
 package dev.cryptpacket.core.noise;
 
 import dev.cryptpacket.core.crypto.CryptoException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.security.GeneralSecurityException;
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
-import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Noise CipherState using ChaCha20-Poly1305. Not thread-safe: each instance
- * must be used from a single thread at a time.
+ * Noise CipherState. Not thread-safe: each instance must be used from a single
+ * thread at a time.
  */
 final class CipherState {
 
     static final int KEY_LENGTH = 32;
     static final int TAG_LENGTH = 16;
 
+    private final NoiseCipher kind;
     private final Cipher cipher;
     private SecretKeySpec key;
     private long nonce;
     private boolean failed;
 
-    CipherState() {
+    CipherState(NoiseCipher kind) {
+        this.kind = kind;
         try {
-            this.cipher = Cipher.getInstance("ChaCha20-Poly1305");
+            this.cipher = Cipher.getInstance(kind.transformation());
         } catch (GeneralSecurityException e) {
-            throw new CryptoException("ChaCha20-Poly1305 unavailable", e);
+            throw new CryptoException(kind.transformation() + " unavailable", e);
         }
     }
 
@@ -35,7 +34,7 @@ final class CipherState {
         if (newKey.length != KEY_LENGTH) {
             throw new CryptoException("cipher key must be 32 bytes");
         }
-        this.key = new SecretKeySpec(newKey, "ChaCha20");
+        this.key = new SecretKeySpec(newKey, kind.keyAlgorithm());
         this.nonce = 0;
     }
 
@@ -64,10 +63,8 @@ final class CipherState {
             throw new CryptoException("nonce exhausted");
         }
         long current = nonce++;
-        byte[] iv = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
-                .putInt(0).putLong(current).array();
         try {
-            cipher.init(mode, key, new IvParameterSpec(iv));
+            cipher.init(mode, key, kind.parameters(current));
             cipher.updateAAD(ad);
             return cipher.doFinal(input);
         } catch (AEADBadTagException e) {
