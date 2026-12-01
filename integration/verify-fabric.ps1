@@ -1,12 +1,27 @@
-# Runs the CryptPacket Fabric client (fabric/mc-26, dev harness) against the Docker stack and checks each scenario.
+# Runs the CryptPacket Fabric client (dev harness) against the Docker stack and checks each scenario.
 # Requires Docker Desktop. Takes several minutes; the client window may be minimized.
-param([int]$ScenarioTimeoutSeconds = 300)
+#   -Project :fabric:mc-1.21 -McVersion 1.21.1      the 1.21.x adapter on a 1.21.1 dev client (backend 1.21.1)
+#   -Task runProductionClient -GradleArgs '-PprodJar=<jar>'   a prebuilt (intermediary) jar on a real launcher
+param(
+    [int]$ScenarioTimeoutSeconds = 300,
+    [string]$Project = ":fabric:mc-26",
+    [string]$McVersion = "",
+    [string]$Task = "runClient",
+    [string[]]$GradleArgs = @()
+)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $compose = Join-Path $PSScriptRoot "docker\compose.yml"
 $pluginDir = Join-Path $PSScriptRoot "docker\proxy\plugins\cryptpacket"
-$work = Join-Path $root ".tmp\fabric-verify"
+$label = if ($McVersion) { "$($Project.Split(':')[-1])-$McVersion-$Task" } else { "" }
+$work = Join-Path $root ".tmp\fabric-verify$(if ($label) { "-$label" })"
+# The up-front build compiles against the project's default version; -Pmc only applies to the launched task.
+$runArgs = $GradleArgs
+if ($McVersion) {
+    $env:MC_VERSION = $McVersion
+    $runArgs = @("-Pmc=$McVersion") + $GradleArgs
+}
 $failed = 0
 $cpEvent = "event=(downgrade_refused|handshake_failed|approval_offered|blocked)"
 
@@ -49,8 +64,8 @@ function Invoke-Scenario([string]$name, [string]$target, [string]$configDir, [st
     $ErrorActionPreference = "Continue"
     Stop-Client
     $log = Join-Path $work "$name.log"
-    $gradleArgs = @(":fabric:mc-26:runClient", "--console=plain", "`"-Dcryptpacket.autoconnect=$target`"",
-        "`"-Dcryptpacket.configDir=$configDir`"") + $extra
+    $gradleArgs = @("${Project}:$Task", "--console=plain", "`"-Dcryptpacket.autoconnect=$target`"",
+        "`"-Dcryptpacket.configDir=$configDir`"") + $runArgs + $extra
     $command = "gradle " + ($gradleArgs -join " ") + " > `"$log`" 2>&1"
     $process = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", $command -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit($ScenarioTimeoutSeconds * 1000)) {
@@ -73,7 +88,7 @@ Push-Location $root
 try {
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $work | Out-Null
-    gradle :velocity:jar :fabric:mc-26:build --console=plain -q
+    gradle :velocity:jar "${Project}:build" @GradleArgs --console=plain -q
     if ($LASTEXITCODE -ne 0) { throw "build failed" }
 
     Write-Utf8 (Join-Path $pluginDir "config.toml") "require-encryption = false`n"

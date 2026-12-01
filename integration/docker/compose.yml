@@ -14,7 +14,7 @@ services:
       - "25567:25565"
     environment:
       EULA: "TRUE"
-      VERSION: "26.3"
+      VERSION: "${MC_VERSION:-26.3}"
       ONLINE_MODE: "FALSE"
       MODE: creative
       LEVEL_TYPE: flat
