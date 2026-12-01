@@ -56,7 +56,8 @@ try {
     $r = Invoke-Client "cryptpacket"
     Assert-That "required: cryptpacket client upgrades" ($r.Code -eq 0 -and $r.Output -match "record_layer=true")
     $r = Invoke-Client "vanilla"
-    Assert-That "required: vanilla client is disconnected" ($r.Code -ne 0 -and $r.Output -notmatch "LOGIN_SUCCESS")
+    Assert-That "required: vanilla client is disconnected with the reason" `
+        ($r.Code -ne 0 -and $r.Output -notmatch "LOGIN_SUCCESS" -and $r.Output -match "DISCONNECT .*requires CryptPacket encryption")
 
     $ErrorActionPreference = "Continue"
     $info = docker compose -f $compose logs velocity 2>&1 | Out-String

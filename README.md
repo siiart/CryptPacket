@@ -20,7 +20,7 @@ suites = ["noise-nx-25519-chachapoly-sha256"]
 require-encryption = false
 ```
 
-`require-encryption = true` disconnects clients without CryptPacket support.
+`require-encryption = true` disconnects clients without CryptPacket support and tells them why ("This server requires CryptPacket encryption...").
 
 The identity key is stored in `plugins/cryptpacket/keys/`. Keep it private; if it is replaced, clients that pinned the old key will refuse to connect until they approve the new fingerprint.
 

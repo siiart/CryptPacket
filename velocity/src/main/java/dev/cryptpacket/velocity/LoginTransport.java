@@ -14,5 +14,6 @@ public interface LoginTransport {
 
     Channel channel() throws ChannelUnavailableException;
 
-    void close();
+    /** Shows {@code reason} to the player where possible and closes the connection; it is closed regardless. */
+    void disconnect(String reason);
 }

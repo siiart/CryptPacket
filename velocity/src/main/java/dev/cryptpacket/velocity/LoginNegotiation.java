@@ -13,6 +13,12 @@ import io.netty.channel.Channel;
  */
 public final class LoginNegotiation {
 
+    /** Shown to a client that cannot encrypt when the server requires it. */
+    public static final String REQUIRED_MESSAGE =
+            "This server requires CryptPacket encryption. Install the CryptPacket client mod to join.";
+    /** Shown when negotiation was attempted but failed. */
+    public static final String FAILED_MESSAGE = "CryptPacket could not secure the connection.";
+
     public enum Outcome { UPGRADED, VANILLA, REJECTED }
 
     public interface Listener {
@@ -85,18 +91,27 @@ public final class LoginNegotiation {
 
     private void notSupported(String detail) {
         if (requireEncryption) {
-            reject(detail);
+            reject(detail, REQUIRED_MESSAGE);
         } else {
             finish(Outcome.VANILLA, detail);
         }
     }
 
     private void reject(String detail) {
+        reject(detail, FAILED_MESSAGE);
+    }
+
+    private void reject(String detail, String playerMessage) {
         if (finished) {
             return;
         }
-        transport.close();
-        finish(Outcome.REJECTED, detail);
+        String reported = detail;
+        try {
+            transport.disconnect(playerMessage);
+        } catch (RuntimeException e) {
+            reported = detail + " (could not disconnect: " + e.getMessage() + ")";
+        }
+        finish(Outcome.REJECTED, reported);
     }
 
     private void finish(Outcome outcome, String detail) {

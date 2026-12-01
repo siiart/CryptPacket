@@ -17,6 +17,7 @@ final class ScriptedTransport implements LoginTransport {
     final Map<String, Responder> responders = new HashMap<>();
     boolean channelAvailable = true;
     boolean closed;
+    String disconnectReason;
 
     ScriptedTransport(EmbeddedChannel channel) {
         this.channel = channel;
@@ -43,7 +44,8 @@ final class ScriptedTransport implements LoginTransport {
     }
 
     @Override
-    public void close() {
+    public void disconnect(String reason) {
         closed = true;
+        disconnectReason = reason;
     }
 }

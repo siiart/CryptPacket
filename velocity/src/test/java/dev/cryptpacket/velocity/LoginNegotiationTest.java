@@ -84,6 +84,7 @@ class LoginNegotiationTest {
         run(true);
         assertEquals(List.of(Outcome.REJECTED), outcomes);
         assertTrue(transport.closed);
+        assertEquals(LoginNegotiation.REQUIRED_MESSAGE, transport.disconnectReason);
     }
 
     @Test
@@ -92,6 +93,7 @@ class LoginNegotiationTest {
         run(false);
         assertEquals(List.of(Outcome.REJECTED), outcomes);
         assertTrue(transport.closed);
+        assertEquals(LoginNegotiation.FAILED_MESSAGE, transport.disconnectReason);
         assertFalse(layerInstalled());
     }
 

@@ -24,7 +24,7 @@ import org.slf4j.Logger;
         description = "Authenticated encryption between Minecraft clients and the proxy")
 public final class CryptPacketPlugin {
 
-    private static final Component REQUIRED = Component.text("This server requires CryptPacket encryption.");
+    private static final Component REQUIRED = Component.text(LoginNegotiation.REQUIRED_MESSAGE);
 
     private record Active(PluginConfig config, SuiteRegistry registry, StaticKeyStore keys) {
     }
