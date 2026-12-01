@@ -1,0 +1,60 @@
+package dev.cryptpacket.fabric.common;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.cryptpacket.core.HandshakeException;
+import dev.cryptpacket.core.negotiation.ClientPolicy;
+import dev.cryptpacket.core.negotiation.ServerNegotiator;
+import dev.cryptpacket.core.suite.NoiseNxSuite;
+import dev.cryptpacket.core.suite.SuiteRegistry;
+import dev.cryptpacket.core.trust.InMemoryTrustStore;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.channel.local.LocalAddress;
+import java.net.SocketAddress;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class EncryptionStatusTest {
+
+    private static final String SUITE = NoiseNxSuite.DEFAULT_ID;
+
+    @Test
+    void saysNothingWithoutAConnection() {
+        assertEquals(Optional.empty(), EncryptionStatus.line(null));
+    }
+
+    @Test
+    void reportsAPlainConnection() {
+        String line = EncryptionStatus.line(new EmbeddedChannel()).orElseThrow();
+        assertTrue(line.contains("not encrypted"), line);
+    }
+
+    @Test
+    void reportsTheNegotiatedSuiteOfAnEncryptedConnection() throws HandshakeException {
+        SuiteRegistry registry = SuiteRegistry.of(new NoiseNxSuite());
+        ServerNegotiator server = new ServerNegotiator(registry, List.of(SUITE),
+                suite -> new NoiseNxSuite().generateIdentity());
+        ClientLoginFlow flow = new ClientLoginFlow(registry, new ClientPolicy(List.of(SUITE), true),
+                new InMemoryTrustStore(), "example.com:25565", new PendingApproval(System::nanoTime));
+        EmbeddedChannel channel = new EmbeddedChannel();
+
+        flow.onHandshake(server.onSelection(flow.onHello(server.hello())), channel);
+
+        String line = EncryptionStatus.line(channel).orElseThrow();
+        assertTrue(line.contains("encrypted") && !line.contains("not encrypted"), line);
+        assertTrue(line.contains("(" + SUITE + ")"), line);
+    }
+
+    @Test
+    void staysSilentForTheIntegratedServer() {
+        EmbeddedChannel local = new EmbeddedChannel() {
+            @Override
+            protected SocketAddress remoteAddress0() {
+                return new LocalAddress("integrated");
+            }
+        };
+        assertEquals(Optional.empty(), EncryptionStatus.line(local));
+    }
+}

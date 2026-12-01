@@ -1,5 +1,7 @@
 package dev.cryptpacket.fabric.common;
 
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.util.Locale;
 
 /** Normalizes the address a player typed into a stable server identity used for key pinning. */
@@ -8,6 +10,15 @@ public final class ServerId {
     private static final int DEFAULT_PORT = 25565;
 
     private ServerId() {
+    }
+
+    /** Identity for a connection that has no server-list entry: the name it was opened with, not the resolved text. */
+    public static String of(SocketAddress address) {
+        if (!(address instanceof InetSocketAddress inet)) {
+            throw new IllegalArgumentException("not an internet address: " + address);
+        }
+        String host = inet.getHostString();
+        return normalize((host.indexOf(':') >= 0 ? "[" + host + "]" : host) + ":" + inet.getPort());
     }
 
     public static String normalize(String address) {

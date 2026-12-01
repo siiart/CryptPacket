@@ -23,6 +23,7 @@ require-encryption = false
 `require-encryption = true` disconnects clients without CryptPacket support and tells them why ("This server requires CryptPacket encryption...").
 
 The identity key is stored in `plugins/cryptpacket/keys/`. Keep it private; if it is replaced, clients that pinned the old key will refuse to connect until they approve the new fingerprint.
+New key files are readable only by their owner (mode `rw-------`; on Windows the ACL is reduced to the creating user). Files created by an earlier build keep their old permissions, so tighten them yourself.
 
 ### Compatibility
 
@@ -42,9 +43,13 @@ Client-side only. Two jars are built; pick the one that matches the client's Min
    - 26.x: `gradle :fabric:mc-26:build`, output in `fabric/mc-26/build/libs/`.
    - 1.21.x: `gradle :fabric:mc-1.21:remapJar` (or `build`), output in `fabric/mc-1.21/build/libs/`. The jar in `build/devlibs/` is a development jar and must not be distributed.
 2. The first time you connect to a server that offers CryptPacket, its key fingerprint is pinned in `config/cryptpacket/trust.json`. Compare it with the fingerprint the server operator published.
-3. If a pinned server later offers a different key, the connection is refused and the disconnect screen offers "Trust the new key..." behind a confirmation. The button stays available for 10 minutes after the refusal. Accept only a fingerprint the operator announced.
+3. If a pinned server later offers a different key, the connection is refused and the disconnect screen offers "Trust the new key..." behind a confirmation. The button stays available for 10 minutes after the refusal. Accept only a fingerprint the operator announced. After you accept, the same button reconnects with the server-list entry that was refused (it is disabled when the connection had no entry; use the server list then). The same button appears when a pinned server starts using a suite you have no pin for (for example after the operator changed `suites`); the dialog then shows no pinned key for that suite.
 4. If a pinned server stops encrypting, the connection is refused.
 5. If `trust.json` or `cryptpacket.json` cannot be read, connections are refused until the file is fixed. The files are never overwritten or treated as empty. Connections to this machine (singleplayer and loopback addresses such as `localhost`) are still allowed, without encryption; LAN addresses are refused like any other server.
+
+Pins are keyed by the address typed in the server list (`host:port`, lower case, default port 25565), so the same server under another name is a separate pin. A connection without a server-list entry uses the host name it was opened with. Several clients may share one config directory: every change re-reads `trust.json` under a lock (`trust.json.lock`), so pins made by another client are kept.
+
+The debug screen (F3) shows `CryptPacket: encrypted (<suite>)` or `CryptPacket: not encrypted` in the left column, below the version line. Singleplayer worlds show nothing. The line is added by a mixin that is not required: if a Minecraft release changes that part of the debug screen, only the line is lost.
 
 `config/cryptpacket.json` is optional (these are the defaults):
 
@@ -72,7 +77,12 @@ Not verified:
 - Real Mojang authentication (the tests used a fake session server).
 - Launchers such as the official launcher or Prism.
 - Coexistence with other mods.
-- Clicking the approval button end to end (its display was checked on 26.x only).
+- The approval button after a suite change (unit-tested only). Approving a changed key and reconnecting was clicked through by hand on 26.3.
+
+## Limits
+
+- Closing a connection is not authenticated. Someone on the path can end a connection early, which the client sees as a lost connection, exactly as with an unencrypted one (they could always reset the TCP connection). They cannot alter, reorder or inject data.
+- Each Minecraft packet is sealed as its own record (2 bytes length + 16 bytes tag). On one core with Java 21, sealing and opening 1 KiB records runs at about 300 MB/s (about 3.4 µs per record), and small records at about 1 µs.
 
 ## Testing
 

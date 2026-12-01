@@ -108,7 +108,7 @@ public final class CryptPacketClient implements ClientModInitializer {
             byte[] reply = flow.onHello(read(buf));
             return CompletableFuture.completedFuture(reply == null ? null : wrap(reply));
         } catch (HandshakeException e) {
-            return fail(connection, e);
+            return fail(connection, e, serverDataOf(handler));
         }
     }
 
@@ -122,14 +122,20 @@ public final class CryptPacketClient implements ClientModInitializer {
         try {
             return CompletableFuture.completedFuture(wrap(flow.onHandshake(read(buf), channelOf(connection))));
         } catch (HandshakeException e) {
-            return fail(connection, e);
+            return fail(connection, e, serverDataOf(handler));
         }
     }
 
-    private static CompletableFuture<FriendlyByteBuf> fail(Connection connection, HandshakeException e) {
+    private static ServerData serverDataOf(ClientHandshakePacketListenerImpl handler) {
+        return ((HandshakeListenerAccessor) (Object) handler).cryptpacket$serverData();
+    }
+
+    private static CompletableFuture<FriendlyByteBuf> fail(Connection connection, HandshakeException e,
+            ServerData server) {
         LOG.warn("event=handshake_failed reason={} message={}", e.reason(), e.getMessage());
         if (e.keyChange() != null) {
             LOG.warn("event=approval_offered server={}", e.keyChange().serverId());
+            ApprovalScreens.remember(e.keyChange().serverId(), server);
         }
         return refuse(connection, describe(e));
     }
@@ -142,6 +148,11 @@ public final class CryptPacketClient implements ClientModInitializer {
     private static String describe(HandshakeException e) {
         if (e.keyChange() != null) {
             var change = e.keyChange();
+            if (change.pinnedFingerprint() == null) {
+                return change.serverId() + " now uses " + change.suiteId() + ", which has no pinned key.\nPresented: "
+                        + change.presentedFingerprint()
+                        + "\nContinue only if the server operator announced the change.";
+            }
             return "The key of " + change.serverId() + " has changed.\nPinned:    " + change.pinnedFingerprint()
                     + "\nPresented: " + change.presentedFingerprint()
                     + "\nContinue only if the server operator announced a new key.";
@@ -156,7 +167,7 @@ public final class CryptPacketClient implements ClientModInitializer {
 
     private static String idOf(ServerData data, Connection connection) {
         try {
-            return ServerId.normalize(data != null ? data.ip : String.valueOf(connection.getRemoteAddress()));
+            return data != null ? ServerId.normalize(data.ip) : ServerId.of(connection.getRemoteAddress());
         } catch (IllegalArgumentException e) {
             return String.valueOf(connection.getRemoteAddress());
         }

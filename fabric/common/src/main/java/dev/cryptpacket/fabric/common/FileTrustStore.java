@@ -8,43 +8,44 @@ import com.google.gson.JsonParser;
 import dev.cryptpacket.core.trust.TrustStore;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 
 /**
  * Pins stored as {@code {"version":1,"servers":{"host:port":{"suite":"SHA256:..."}}}}.
- * An unreadable file blocks the store instead of being treated as empty, so existing pins are never lost.
+ * Every operation reads the file, and every change is made under a file lock on the latest content, so several
+ * clients sharing one config directory never lose each other's pins. An unreadable file blocks the store instead of
+ * being treated as empty and is never overwritten.
  */
 public final class FileTrustStore implements TrustStore {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Object PROCESS_LOCK = new Object();
 
     private final Path file;
-    private final Map<String, Map<String, String>> servers;
     private final String blocked;
 
-    private FileTrustStore(Path file, Map<String, Map<String, String>> servers, String blocked) {
+    private FileTrustStore(Path file, String blocked) {
         this.file = file;
-        this.servers = servers;
         this.blocked = blocked;
     }
 
     public static FileTrustStore open(Path file) {
-        Map<String, Map<String, String>> loaded = new TreeMap<>();
         try {
-            parse(Files.readString(file), loaded);
-        } catch (NoSuchFileException missing) {
-            return new FileTrustStore(file, loaded, null);
-        } catch (IOException | RuntimeException e) {
-            return new FileTrustStore(file, new TreeMap<>(), "cannot read " + file + ": " + e.getMessage());
+            load(file);
+            return new FileTrustStore(file, null);
+        } catch (IllegalStateException e) {
+            return new FileTrustStore(file, e.getMessage());
         }
-        return new FileTrustStore(file, loaded, null);
     }
 
     public Optional<String> blockedReason() {
@@ -52,61 +53,80 @@ public final class FileTrustStore implements TrustStore {
     }
 
     @Override
-    public synchronized Optional<String> pinned(String serverId, String suiteId) {
+    public Optional<String> pinned(String serverId, String suiteId) {
         requireReadable();
-        return Optional.ofNullable(servers.getOrDefault(serverId, Map.of()).get(suiteId));
+        return Optional.ofNullable(load(file).getOrDefault(serverId, Map.of()).get(suiteId));
     }
 
     @Override
-    public synchronized boolean pinIfAbsent(String serverId, String suiteId, String fingerprint) {
+    public boolean pinIfAbsent(String serverId, String suiteId, String fingerprint) {
         requireReadable();
-        Map<String, String> suites = servers.computeIfAbsent(serverId, id -> new TreeMap<>());
-        if (suites.containsKey(suiteId)) {
-            return false;
-        }
-        suites.put(suiteId, fingerprint);
-        try {
-            persist();
-        } catch (IOException e) {
-            suites.remove(suiteId);
-            if (suites.isEmpty()) {
-                servers.remove(serverId);
+        return update(servers -> {
+            Map<String, String> suites = servers.computeIfAbsent(serverId, id -> new TreeMap<>());
+            if (suites.containsKey(suiteId)) {
+                return false;
             }
+            suites.put(suiteId, fingerprint);
+            return true;
+        });
+    }
+
+    @Override
+    public void replace(String serverId, String suiteId, String fingerprint) {
+        requireReadable();
+        update(servers -> {
+            servers.computeIfAbsent(serverId, id -> new TreeMap<>()).put(suiteId, fingerprint);
+            return true;
+        });
+    }
+
+    @Override
+    public boolean expectsSecure(String serverId) {
+        requireReadable();
+        return !load(file).getOrDefault(serverId, Map.of()).isEmpty();
+    }
+
+    private interface Change {
+        boolean apply(Map<String, Map<String, String>> servers);
+    }
+
+    // Reads the latest content under the lock, applies the change, and writes only if it changed anything.
+    private boolean update(Change change) {
+        try {
+            Files.createDirectories(file.toAbsolutePath().getParent());
+            synchronized (PROCESS_LOCK) {
+                try (FileChannel channel = FileChannel.open(file.resolveSibling(file.getFileName() + ".lock"),
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                        FileLock ignored = channel.lock()) {
+                    Map<String, Map<String, String>> servers = load(file);
+                    boolean changed = change.apply(servers);
+                    if (changed) {
+                        persist(servers);
+                    }
+                    return changed;
+                }
+            }
+        } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return true;
-    }
-
-    @Override
-    public synchronized void replace(String serverId, String suiteId, String fingerprint) {
-        requireReadable();
-        Map<String, String> suites = servers.computeIfAbsent(serverId, id -> new TreeMap<>());
-        String previous = suites.put(suiteId, fingerprint);
-        try {
-            persist();
-        } catch (IOException e) {
-            if (previous == null) {
-                suites.remove(suiteId);
-            } else {
-                suites.put(suiteId, previous);
-            }
-            if (suites.isEmpty()) {
-                servers.remove(serverId);
-            }
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    @Override
-    public synchronized boolean expectsSecure(String serverId) {
-        requireReadable();
-        return !servers.getOrDefault(serverId, Map.of()).isEmpty();
     }
 
     private void requireReadable() {
         if (blocked != null) {
             throw new IllegalStateException(blocked);
         }
+    }
+
+    private static Map<String, Map<String, String>> load(Path file) {
+        Map<String, Map<String, String>> servers = new TreeMap<>();
+        try {
+            parse(Files.readString(file), servers);
+        } catch (NoSuchFileException missing) {
+            return servers;
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalStateException("cannot read " + file + ": " + e.getMessage(), e);
+        }
+        return servers;
     }
 
     private static void parse(String text, Map<String, Map<String, String>> target) {
@@ -126,7 +146,7 @@ public final class FileTrustStore implements TrustStore {
         }
     }
 
-    private void persist() throws IOException {
+    private void persist(Map<String, Map<String, String>> servers) throws IOException {
         JsonObject root = new JsonObject();
         root.addProperty("version", 1);
         JsonObject serversJson = new JsonObject();
@@ -137,7 +157,6 @@ public final class FileTrustStore implements TrustStore {
         }
         root.add("servers", serversJson);
 
-        Files.createDirectories(file.toAbsolutePath().getParent());
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
         Files.writeString(temp, GSON.toJson(root) + "\n");
         try {

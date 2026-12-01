@@ -297,8 +297,14 @@ class NegotiationTest {
         HandshakeException e = assertThrows(HandshakeException.class,
                 () -> run(server(List.of(SUITE_B), other), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h));
 
-        assertEquals(Reason.UNTRUSTED_KEY, e.reason());
+        assertEquals(Reason.UNPINNED_SUITE, e.reason());
         assertTrue(trust.pinned(SERVER_ID, SUITE_B).isEmpty());
+        assertEquals(SUITE_B, e.keyChange().suiteId());
+        assertEquals(null, e.keyChange().pinnedFingerprint());
+        assertEquals(Fingerprint.of(other.publicKey()), e.keyChange().presentedFingerprint());
+
+        trust.replace(SERVER_ID, SUITE_B, e.keyChange().presentedFingerprint());
+        run(server(List.of(SUITE_B), other), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h);
     }
 
     @Test

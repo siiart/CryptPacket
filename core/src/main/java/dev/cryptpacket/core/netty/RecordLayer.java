@@ -6,6 +6,7 @@ import dev.cryptpacket.core.record.RecordCipher;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelPipeline;
+import io.netty.util.AttributeKey;
 import io.netty.handler.codec.ByteToMessageDecoder;
 import java.lang.reflect.Method;
 import java.util.Map;
@@ -15,6 +16,9 @@ public final class RecordLayer {
 
     public static final String DECODER_NAME = "cryptpacket-decoder";
     public static final String ENCODER_NAME = "cryptpacket-encoder";
+
+    /** Set on a channel by the client once the layer is installed; the id of the negotiated suite. */
+    public static final AttributeKey<String> SUITE = AttributeKey.valueOf("cryptpacket.suite");
 
     private RecordLayer() {
     }

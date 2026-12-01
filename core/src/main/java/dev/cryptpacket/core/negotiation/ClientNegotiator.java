@@ -81,6 +81,11 @@ public final class ClientNegotiator {
         });
     }
 
+    /** The suite chosen from the server's offer; null before {@link #onHello} has chosen one. */
+    public String suite() {
+        return suiteId;
+    }
+
     /** Returns the record cipher to install; may be called once, after the negotiation succeeded. */
     public RecordCipher transport() {
         if (!done || failed) {
@@ -102,8 +107,9 @@ public final class ClientNegotiator {
                 throw new HandshakeException(Reason.UNTRUSTED_KEY, "unknown server key " + fingerprint);
             }
             if (trust.expectsSecure(serverId)) {
-                throw new HandshakeException(Reason.UNTRUSTED_KEY,
-                        "unknown key for a server with an existing pin " + fingerprint);
+                // Never pinned silently: a downgrade to a suite the attacker controls looks the same.
+                throw new HandshakeException(Reason.UNPINNED_SUITE, "no key pinned for suite " + suiteId + ", now "
+                        + fingerprint, new HandshakeException.KeyChange(serverId, suiteId, null, fingerprint));
             }
             if (trust.pinIfAbsent(serverId, suiteId, fingerprint)) {
                 return;

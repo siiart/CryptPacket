@@ -1,17 +1,26 @@
 package dev.cryptpacket.core.suite;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.cryptpacket.core.crypto.X25519;
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -61,6 +70,28 @@ class StaticKeyStoreTest {
         Files.writeString(keys.resolve(suite.id() + ".key"), "garbage\n");
 
         assertThrows(IllegalStateException.class, () -> new StaticKeyStore(keys).identityFor(suite));
+    }
+
+    @Test
+    void theKeyFileIsReadableOnlyByItsOwner() throws IOException {
+        NoiseNxSuite suite = new NoiseNxSuite();
+        Path keys = directory.resolve("keys");
+        new StaticKeyStore(keys).identityFor(suite);
+        Path file = keys.resolve(suite.id() + ".key");
+
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(file));
+            return;
+        }
+        AclFileAttributeView view = Files.getFileAttributeView(file, AclFileAttributeView.class);
+        Assumptions.assumeTrue(view != null, "no ACL support on this file system");
+        UserPrincipal user = file.getFileSystem().getUserPrincipalLookupService()
+                .lookupPrincipalByName(System.getProperty("user.name"));
+        List<AclEntry> acl = view.getAcl();
+        assertFalse(acl.isEmpty());
+        for (AclEntry entry : acl) {
+            assertEquals(user, entry.principal());
+        }
     }
 
     @Test

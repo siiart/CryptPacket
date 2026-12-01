@@ -75,6 +75,37 @@ class FileTrustStoreTest {
     }
 
     @Test
+    void instancesSharingAFileSeeAndKeepEachOthersPins() {
+        Path file = directory.resolve("trust.json");
+        FileTrustStore first = FileTrustStore.open(file);
+        FileTrustStore second = FileTrustStore.open(file);
+
+        assertTrue(first.pinIfAbsent("a:25565", "suite", "SHA256:a"));
+        assertTrue(second.pinIfAbsent("b:25565", "suite", "SHA256:b"));
+
+        assertEquals(Optional.of("SHA256:a"), second.pinned("a:25565", "suite"));
+        assertTrue(second.expectsSecure("a:25565"));
+        FileTrustStore reopened = FileTrustStore.open(file);
+        assertEquals(Optional.of("SHA256:a"), reopened.pinned("a:25565", "suite"));
+        assertEquals(Optional.of("SHA256:b"), reopened.pinned("b:25565", "suite"));
+        assertFalse(second.pinIfAbsent("a:25565", "suite", "SHA256:other"));
+    }
+
+    @Test
+    void aFileBrokenAfterOpeningFailsClosedAndIsNotOverwritten() throws IOException {
+        Path file = directory.resolve("trust.json");
+        FileTrustStore store = FileTrustStore.open(file);
+        assertTrue(store.pinIfAbsent("a:25565", "suite", "SHA256:a"));
+
+        Files.writeString(file, "{ not json");
+
+        assertThrows(IllegalStateException.class, () -> store.expectsSecure("a:25565"));
+        assertThrows(IllegalStateException.class, () -> store.pinIfAbsent("b:25565", "suite", "SHA256:b"));
+        assertThrows(IllegalStateException.class, () -> store.replace("a:25565", "suite", "SHA256:c"));
+        assertEquals("{ not json", Files.readString(file));
+    }
+
+    @Test
     void concurrentPinningStoresExactlyOneFingerprint() throws Exception {
         Path file = directory.resolve("trust.json");
         FileTrustStore store = FileTrustStore.open(file);

@@ -2,7 +2,11 @@ package dev.cryptpacket.fabric.common;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import org.junit.jupiter.api.Test;
 
 class ServerIdTest {
@@ -36,6 +40,30 @@ class ServerIdTest {
     @Test
     void sameServerSameId() {
         assertEquals(ServerId.normalize("localhost:25565"), ServerId.normalize("LOCALHOST"));
+    }
+
+    @Test
+    void anAddressWithoutAServerListEntryUsesTheNameItWasOpenedWith() throws Exception {
+        InetAddress resolved = InetAddress.getByAddress("Play.Example.com", new byte[] {10, 0, 0, 1});
+        assertEquals("play.example.com:25566", ServerId.of(new InetSocketAddress(resolved, 25566)));
+        assertEquals("play.example.com:25565",
+                ServerId.of(InetSocketAddress.createUnresolved("play.example.com", 25565)));
+        assertEquals("10.0.0.1:25565", ServerId.of(new InetSocketAddress(
+                InetAddress.getByAddress(new byte[] {10, 0, 0, 1}), 25565)));
+        assertEquals(ServerId.normalize("play.example.com"),
+                ServerId.of(new InetSocketAddress(resolved, 25565)));
+    }
+
+    @Test
+    void anIpv6LiteralKeepsItsBrackets() throws Exception {
+        String id = ServerId.of(new InetSocketAddress(InetAddress.getByName("::1"), 25565));
+        assertTrue(id.startsWith("[") && id.endsWith("]:25565"), id);
+    }
+
+    @Test
+    void aNonInternetAddressHasNoIdentity() {
+        assertThrows(IllegalArgumentException.class, () -> ServerId.of(new SocketAddress() { }));
+        assertThrows(IllegalArgumentException.class, () -> ServerId.of(null));
     }
 
     @Test

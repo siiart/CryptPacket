@@ -11,8 +11,14 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -68,6 +74,26 @@ public final class StaticKeyStore implements IdentityProvider {
         }
     }
 
+    // Windows: replace the inherited ACL with a single entry for the current user. No ACL support means no ACL to widen.
+    private static void restrictToCurrentUser(Path file) throws IOException {
+        AclFileAttributeView view = Files.getFileAttributeView(file, AclFileAttributeView.class);
+        if (view == null) {
+            return;
+        }
+        UserPrincipal user;
+        try {
+            user = file.getFileSystem().getUserPrincipalLookupService()
+                    .lookupPrincipalByName(System.getProperty("user.name"));
+        } catch (IOException e) {
+            user = view.getOwner();
+        }
+        view.setAcl(List.of(AclEntry.newBuilder()
+                .setType(AclEntryType.ALLOW)
+                .setPrincipal(user)
+                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                .build()));
+    }
+
     private static void write(Path file, StaticKey key) throws IOException {
         String text = PRIVATE_PREFIX + Base64.getEncoder().encodeToString(key.privateKey()) + "\n";
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
@@ -75,6 +101,9 @@ public final class StaticKeyStore implements IdentityProvider {
         if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
             Files.createFile(temp, PosixFilePermissions.asFileAttribute(
                     PosixFilePermissions.fromString("rw-------")));
+        } else {
+            Files.createFile(temp);
+            restrictToCurrentUser(temp);
         }
         Files.writeString(temp, text);
         try {

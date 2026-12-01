@@ -51,6 +51,7 @@ public final class ClientLoginFlow {
             RecordCipher cipher = negotiator.transport();
             RecordLayer.installDecoder(channel.pipeline(), cipher);
             RecordLayer.installEncoderAfterNextWrite(channel.pipeline(), cipher);
+            channel.attr(RecordLayer.SUITE).set(negotiator.suite());
             upgraded = true;
             return reply;
         } catch (HandshakeException e) {
