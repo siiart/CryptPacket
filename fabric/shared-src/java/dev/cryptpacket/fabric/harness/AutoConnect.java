@@ -8,6 +8,7 @@ import dev.cryptpacket.fabric.common.ServerId;
 import dev.cryptpacket.fabric.mixin.CommonListenerAccessor;
 import dev.cryptpacket.fabric.mixin.ConnectionAccessor;
 import java.lang.reflect.Field;
+import java.lang.reflect.RecordComponent;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientLoginNetworking;
@@ -73,9 +74,14 @@ public final class AutoConnect {
                 Object value = field.get(screen);
                 if (value instanceof Component component) {
                     text.append(component.getString()).append(' ');
-                } else if (value != null && value.getClass().isRecord()
-                        && value.getClass().getMethod("reason").invoke(value) instanceof Component reason) {
-                    text.append(reason.getString()).append(' ');
+                } else if (value != null && value.getClass().isRecord()) {
+                    // Production runtimes use intermediary names, so find the component by type, not by name.
+                    for (RecordComponent part : value.getClass().getRecordComponents()) {
+                        if (part.getType() == Component.class
+                                && part.getAccessor().invoke(value) instanceof Component reason) {
+                            text.append(reason.getString()).append(' ');
+                        }
+                    }
                 }
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // not a text field
@@ -93,7 +99,7 @@ public final class AutoConnect {
     private static void onTick(Minecraft client) {
         ticks++;
         String target = System.getProperty("cryptpacket.autoconnect");
-        if (!started && ticks > 100 && client.level == null && McCompat.currentScreen(client) != null) {
+        if (!started && ticks > 100 && client.level == null && HarnessCompat.currentScreen(client) != null) {
             started = true;
             LOG.info("CRYPTPACKET_RESULT connecting target={}", target);
             ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(target),
@@ -108,7 +114,7 @@ public final class AutoConnect {
             client.stop();
         }
         if (started && joinedAt < 0 && ticks > 500 && client.level == null
-                && !(McCompat.currentScreen(client) instanceof ConnectScreen)) {
+                && !(HarnessCompat.currentScreen(client) instanceof ConnectScreen)) {
             LOG.info("CRYPTPACKET_RESULT stopping_without_join");
             started = false;
             client.stop();

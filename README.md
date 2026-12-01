@@ -3,7 +3,7 @@
 Authenticated encryption between Minecraft Java clients and a Velocity proxy.
 Vanilla clients keep working: they are connected without CryptPacket unless the server requires it.
 
-The Fabric client mod supports Minecraft 1.21 through 1.21.11 and Minecraft 26.3 (see [Fabric client](#fabric-client)).
+The Fabric client mod supports Minecraft 1.21 through 1.21.11 and Minecraft 26.1 through 26.3 (see [Fabric client](#fabric-client)).
 Clients without the mod connect unencrypted (or are refused when `require-encryption = true`).
 
 ## Velocity
@@ -36,15 +36,15 @@ Client-side only. Two jars are built; pick the one that matches the client's Min
 | Jar | Minecraft | Java |
 | --- | --- | --- |
 | `cryptpacket-fabric-1.21.x-<version>.jar` | 1.21 through 1.21.11 | 21 or newer |
-| `cryptpacket-fabric-26.x-<version>.jar` | 26.3 | 25 or newer |
+| `cryptpacket-fabric-26.x-<version>.jar` | 26.1 through 26.3 | 25 or newer |
 
 1. Build the jar you need and put it in the client's `mods` folder:
    - 26.x: `gradle :fabric:mc-26:build`, output in `fabric/mc-26/build/libs/`.
    - 1.21.x: `gradle :fabric:mc-1.21:remapJar` (or `build`), output in `fabric/mc-1.21/build/libs/`. The jar in `build/devlibs/` is a development jar and must not be distributed.
 2. The first time you connect to a server that offers CryptPacket, its key fingerprint is pinned in `config/cryptpacket/trust.json`. Compare it with the fingerprint the server operator published.
-3. If a pinned server later offers a different key, the connection is refused and the disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the operator announced.
+3. If a pinned server later offers a different key, the connection is refused and the disconnect screen offers "Trust the new key..." behind a confirmation. The button stays available for 10 minutes after the refusal. Accept only a fingerprint the operator announced.
 4. If a pinned server stops encrypting, the connection is refused.
-5. If `trust.json` or `cryptpacket.json` cannot be read, connections are refused until the file is fixed. The files are never overwritten or treated as empty.
+5. If `trust.json` or `cryptpacket.json` cannot be read, connections are refused until the file is fixed. The files are never overwritten or treated as empty. Connections to this machine (singleplayer and loopback addresses such as `localhost`) are still allowed, without encryption; LAN addresses are refused like any other server.
 
 `config/cryptpacket.json` is optional (these are the defaults):
 
@@ -60,10 +60,10 @@ With `trustOnFirstUse` set to `false`, unknown servers are not pinned automatica
 
 ### Verified versions
 
-Each version below was tested on a real client against the Docker stack, passing the 10 scenarios of `integration/verify-fabric.ps1`:
+Each version below was tested on a real client against the Docker stack, passing the 13 checks of `integration/verify-fabric.ps1`:
 
 - `cryptpacket-fabric-1.21.x` on Minecraft 1.21, 1.21.1, 1.21.4, 1.21.8, 1.21.10 and 1.21.11. These runs used a production-like runtime: the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar).
-- `cryptpacket-fabric-26.x` on Minecraft 26.3.
+- `cryptpacket-fabric-26.x` on Minecraft 26.1, 26.1.2 and 26.2 (production-like runtime, one jar compiled against 26.1) and on 26.3 (development client). Minecraft 26.1.1 is within the supported range but untested. The 26.3 production-like client crashed at startup on the test machine in about half of the launches, with and without CryptPacket (native access violations), so that mode could not be run to completion in one go; every scenario that did start passed.
 
 Minecraft 1.21.2, 1.21.3, 1.21.5, 1.21.6, 1.21.7 and 1.21.9 are expected to work with the 1.21.x jar (same intermediary classes and API signatures) but have not been tested.
 

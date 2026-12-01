@@ -9,6 +9,6 @@ bin/
 .classpath
 .project
 .settings/
-fabric/mc-26/run/
+fabric/mc-26/run*/
 fabric/mc-1.21/run*/
 .claude/worktrees/

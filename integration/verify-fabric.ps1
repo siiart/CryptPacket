@@ -119,6 +119,22 @@ try {
     $out = Invoke-Scenario "disabled" "localhost:25565" (Join-Path $work "cfg-disabled") @("-Dcryptpacket.disabled=true")
     Assert-That "client without the handshake falls back" ($out -match "CRYPTPACKET_RESULT disabled" -and $out -match "record_layer=false" -and $out -match "play_joined")
 
+    # Unreadable trust data blocks connections, except to this machine itself.
+    $cfgBroken = Join-Path $work "cfg-broken"
+    Write-Utf8 (Join-Path $cfgBroken "cryptpacket\trust.json") "{ not json"
+    $out = Invoke-Scenario "blocked-loopback" "localhost:25565" $cfgBroken
+    Assert-That "loopback connects without encryption when trust data is unreadable" ($out -match "event=blocked_local_passthrough" -and $out -match "record_layer=false" -and $out -match "play_joined")
+    $lan = [Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) |
+        Where-Object { $_.AddressFamily -eq "InterNetwork" -and -not [Net.IPAddress]::IsLoopback($_) } |
+        Select-Object -First 1
+    if ($lan) {
+        $out = Invoke-Scenario "blocked-lan" "$($lan.IPAddressToString):25565" $cfgBroken
+        Assert-That "a non-loopback address is refused when trust data is unreadable" ($out -match "disconnected approval_button=false reason=.*CryptPacket: cannot read" -and $out -notmatch "play_joined")
+    }
+    else {
+        Write-Host "SKIP blocked-lan (no non-loopback IPv4 address)"
+    }
+
     # An invalid suite list disables the plugin: the proxy then sends a plain Encryption Request.
     Write-Utf8 (Join-Path $pluginDir "config.toml") "suites = []`n"
     Start-Proxy

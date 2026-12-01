@@ -16,7 +16,9 @@ def fabricApi = [
 	'1.21.10': '0.138.4+1.21.10',
 	'1.21.11': '0.141.6+1.21.11',
 ]
-def mc = providers.gradleProperty('mc').getOrElse('1.21')
+// The property is shared with the 26.x module, so a version of the other family is ignored here.
+def requested = providers.gradleProperty('mc').getOrElse('1.21')
+def mc = fabricApi.containsKey(requested) ? requested : '1.21'
 // -PwithHarness=true keeps the development harness in the jar (verification builds only; never publish it).
 def withHarness = providers.gradleProperty('withHarness').map { it.toBoolean() }.getOrElse(false)
 // -PprodJar=<path> runs that prebuilt jar in runProductionClient instead of this build's output.

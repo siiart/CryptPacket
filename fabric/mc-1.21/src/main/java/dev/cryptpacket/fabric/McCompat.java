@@ -21,10 +21,6 @@ public final class McCompat {
         client.setScreen(screen);
     }
 
-    public static Screen currentScreen(Minecraft client) {
-        return client.screen;
-    }
-
     public static List<AbstractWidget> widgets(Screen screen) {
         return Screens.getButtons(screen);
     }
