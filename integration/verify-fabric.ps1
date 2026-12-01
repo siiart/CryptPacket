@@ -135,6 +135,12 @@ try {
     $joins = Get-JoinCount
     $out = Invoke-Scenario "key-changed" "localhost:25565" $cfg
     Assert-That "a changed key is refused with approval offered" ($out -match "event=handshake_failed reason=KEY_CHANGED" -and $out -match "event=approval_offered server=localhost:25565" -and $out -match "approval_button=true" -and $out -notmatch "play_joined" -and (Get-JoinCount) -eq $joins)
+
+    # A client that cannot encrypt must be told why when the proxy requires encryption.
+    Write-Utf8 (Join-Path $pluginDir "config.toml") "require-encryption = true`n"
+    Start-Proxy
+    $out = Invoke-Scenario "required-without-mod" "localhost:25565" (Join-Path $work "cfg-required") @("-Dcryptpacket.disabled=true")
+    Assert-That "a client without the handshake is told why it was refused" ($out -match "disconnected approval_button=false reason=.*requires CryptPacket encryption" -and $out -notmatch "play_joined")
 }
 finally {
     Stop-Client

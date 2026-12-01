@@ -7,6 +7,7 @@ import dev.cryptpacket.fabric.McCompat;
 import dev.cryptpacket.fabric.common.ServerId;
 import dev.cryptpacket.fabric.mixin.CommonListenerAccessor;
 import dev.cryptpacket.fabric.mixin.ConnectionAccessor;
+import java.lang.reflect.Field;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientLoginNetworking;
@@ -15,10 +16,12 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,10 +57,31 @@ public final class AutoConnect {
             if (screen instanceof DisconnectedScreen) {
                 boolean offered = McCompat.widgets(screen).stream()
                         .anyMatch(widget -> widget.getMessage().getString().startsWith("Trust the new key"));
-                LOG.info("CRYPTPACKET_RESULT disconnected approval_button={}", offered);
+                LOG.info("CRYPTPACKET_RESULT disconnected approval_button={} reason={}", offered,
+                        reasonOf(screen));
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(AutoConnect::onTick);
+    }
+
+    // The reason's storage differs between Minecraft versions, so read every text field the screen holds.
+    private static String reasonOf(Screen screen) {
+        StringBuilder text = new StringBuilder();
+        for (Field field : DisconnectedScreen.class.getDeclaredFields()) {
+            try {
+                field.setAccessible(true);
+                Object value = field.get(screen);
+                if (value instanceof Component component) {
+                    text.append(component.getString()).append(' ');
+                } else if (value != null && value.getClass().isRecord()
+                        && value.getClass().getMethod("reason").invoke(value) instanceof Component reason) {
+                    text.append(reason.getString()).append(' ');
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // not a text field
+            }
+        }
+        return text.toString().replace('\n', ' ').trim();
     }
 
     private static boolean isUpgraded(ClientConfigurationPacketListenerImpl handler) {
