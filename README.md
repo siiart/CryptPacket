@@ -3,7 +3,7 @@
 Authenticated encryption between Minecraft Java clients and a Velocity proxy.
 Vanilla clients keep working: they are connected without CryptPacket unless the server requires it.
 
-The Fabric client mod currently supports Minecraft 26.x only (built and tested on 26.3). Support for 1.21.x is planned.
+The Fabric client mod supports Minecraft 1.21 through 1.21.11 and Minecraft 26.3 (see [Fabric client](#fabric-client)).
 Clients without the mod connect unencrypted (or are refused when `require-encryption = true`).
 
 ## Velocity
@@ -31,9 +31,16 @@ It needs a Java 21 or newer runtime.
 
 ## Fabric client
 
-Client-side only. Requirements: Minecraft 26.3.x (the 26.x line; other 26.x releases are not declared compatible yet), Fabric Loader 0.20.1 or newer, Fabric API, Java 25 or newer.
+Client-side only. Two jars are built; pick the one that matches the client's Minecraft version. Both need Fabric Loader 0.20.1 or newer and Fabric API.
 
-1. Build it with `gradle :fabric:mc-26:build`. The jar is `fabric/mc-26/build/libs/cryptpacket-fabric-26.x-0.1.0-SNAPSHOT.jar`; put it in the client's `mods` folder.
+| Jar | Minecraft | Java |
+| --- | --- | --- |
+| `cryptpacket-fabric-1.21.x-<version>.jar` | 1.21 through 1.21.11 | 21 or newer |
+| `cryptpacket-fabric-26.x-<version>.jar` | 26.3 | 25 or newer |
+
+1. Build the jar you need and put it in the client's `mods` folder:
+   - 26.x: `gradle :fabric:mc-26:build`, output in `fabric/mc-26/build/libs/`.
+   - 1.21.x: `gradle :fabric:mc-1.21:remapJar` (or `build`), output in `fabric/mc-1.21/build/libs/`. The jar in `build/devlibs/` is a development jar and must not be distributed.
 2. The first time you connect to a server that offers CryptPacket, its key fingerprint is pinned in `config/cryptpacket/trust.json`. Compare it with the fingerprint the server operator published.
 3. If a pinned server later offers a different key, the connection is refused and the disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the operator announced.
 4. If a pinned server stops encrypting, the connection is refused.
@@ -51,8 +58,40 @@ With `trustOnFirstUse` set to `false`, unknown servers are not pinned automatica
 {"version": 1, "servers": {"play.example.com:25565": {"noise-nx-25519-chachapoly-sha256": "SHA256:..."}}}
 ```
 
+### Verified versions
+
+Each version below was tested on a real client against the Docker stack, passing the 10 scenarios of `integration/verify-fabric.ps1`:
+
+- `cryptpacket-fabric-1.21.x` on Minecraft 1.21, 1.21.1, 1.21.4, 1.21.8, 1.21.10 and 1.21.11. These runs used a production-like runtime: the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar).
+- `cryptpacket-fabric-26.x` on Minecraft 26.3.
+
+Minecraft 1.21.2, 1.21.3, 1.21.5, 1.21.6, 1.21.7 and 1.21.9 are expected to work with the 1.21.x jar (same intermediary classes and API signatures) but have not been tested.
+
+Not verified:
+
+- Real Mojang authentication (the tests used a fake session server).
+- Launchers such as the official launcher or Prism.
+- Coexistence with other mods.
+- Clicking the approval button end to end (its display was checked on 26.x only).
+
 ## Testing
 
 - `gradle build` runs the unit tests of every module.
 - `integration/verify-velocity.ps1` runs the Velocity plugin against real proxies and backends in Docker (requires Docker Desktop).
-- `integration/verify-fabric.ps1` launches a real Minecraft client against the same Docker stack (requires Docker Desktop; takes several minutes).
+- `integration/verify-fabric.ps1` launches a real Minecraft client against the same Docker stack (requires Docker Desktop; takes several minutes). Parameters:
+  - `-Project`: Gradle project of the client (default `:fabric:mc-26`; use `:fabric:mc-1.21` for the 1.21.x jar).
+  - `-McVersion`: Minecraft version of the client and the backend server (default: 26.3; always set it for the 1.21.x jar).
+  - `-Task`: Gradle task that launches the client (default `runClient`; `runProductionClient` runs a prebuilt jar in a production-like runtime).
+  - `-GradleArgs`: extra Gradle arguments.
+
+Example: verify the 1.21.x jar on Minecraft 1.21.8. First build a verification jar that includes the development harness and copy it, because later builds overwrite it:
+
+```powershell
+gradle :fabric:mc-1.21:remapJar -PwithHarness=true
+Copy-Item fabric/mc-1.21/build/libs/cryptpacket-fabric-1.21.x-0.1.0-SNAPSHOT.jar $env:TEMP/cryptpacket-verify.jar
+powershell -File integration/verify-fabric.ps1 -Project :fabric:mc-1.21 -McVersion 1.21.8 -Task runProductionClient -GradleArgs "-PprodJar=$env:TEMP/cryptpacket-verify.jar"
+```
+
+`-PprodJar` needs an absolute path to the jar. The harness jar is for verification only and must never be distributed.
+
+In Windows PowerShell 5.1, a bare `-Pmc=1.21.11` typed by hand is split at the dots; pass such properties through the script (`-McVersion`) or quote them.
