@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.Component;
 import org.slf4j.Logger;
 
-@Plugin(id = "cryptpacket", name = "CryptPacket", version = "0.1.0-SNAPSHOT",
+@Plugin(id = "cryptpacket", name = "CryptPacket", version = "0.1.0",
         description = "Authenticated encryption between Minecraft clients and the proxy")
 public final class CryptPacketPlugin {
 

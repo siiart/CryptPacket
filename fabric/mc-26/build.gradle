@@ -5,10 +5,10 @@ plugins {
 }
 
 group = 'dev.cryptpacket'
-version = '0.1.0-SNAPSHOT'
+version = '0.1.0+26'
 
 base {
-	archivesName = 'cryptpacket-fabric-26.x'
+	archivesName = 'cryptpacket-fabric'
 }
 
 // Compile against the oldest supported version (26.1); -Pmc=<version> only selects the runtime to launch.
@@ -82,6 +82,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 jar {
+	from(rootProject.file('LICENSE')) { into 'META-INF' }
 	if (!withHarness) {
 		exclude 'dev/cryptpacket/fabric/harness/**'
 	}

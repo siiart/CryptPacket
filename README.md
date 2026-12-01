@@ -8,7 +8,7 @@ Clients without the mod connect unencrypted (or are refused when `require-encryp
 
 ## Velocity
 
-1. Put `cryptpacket-velocity-0.1.0-SNAPSHOT.jar` (built by `gradle :velocity:build` into `velocity/build/libs/`) in the proxy's `plugins` folder and start the proxy.
+1. Put `cryptpacket-velocity-0.1.0.jar` (built by `gradle :velocity:build` into `velocity/build/libs/`) in the proxy's `plugins` folder and start the proxy.
 2. The proxy logs the key fingerprint of each offered suite. `/cryptpacket info` (permission `cryptpacket.admin`) prints it again, together with the current `require-encryption` value. Publish the fingerprint so players can verify it.
 3. Edit `plugins/cryptpacket/config.toml` (created with these defaults on first start) and restart the proxy:
 
@@ -36,8 +36,8 @@ Client-side only. Two jars are built; pick the one that matches the client's Min
 
 | Jar | Minecraft | Java |
 | --- | --- | --- |
-| `cryptpacket-fabric-1.21.x-<version>.jar` | 1.21 through 1.21.11 | 21 or newer |
-| `cryptpacket-fabric-26.x-<version>.jar` | 26.1 through 26.3 | 25 or newer |
+| `cryptpacket-fabric-<version>+1.21.jar` | 1.21 through 1.21.11 | 21 or newer |
+| `cryptpacket-fabric-<version>+26.jar` | 26.1 through 26.3 | 25 or newer |
 
 1. Build the jar you need and put it in the client's `mods` folder:
    - 26.x: `gradle :fabric:mc-26:build`, output in `fabric/mc-26/build/libs/`.
@@ -67,8 +67,8 @@ With `trustOnFirstUse` set to `false`, unknown servers are not pinned automatica
 
 Each version below was tested on a real client against the Docker stack, passing the 13 checks of `integration/verify-fabric.ps1`:
 
-- `cryptpacket-fabric-1.21.x` on Minecraft 1.21, 1.21.1, 1.21.4, 1.21.8, 1.21.10 and 1.21.11. These runs used a production-like runtime: the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar).
-- `cryptpacket-fabric-26.x` on Minecraft 26.1, 26.1.2 and 26.2 (production-like runtime, one jar compiled against 26.1) and on 26.3 (development client). Minecraft 26.1.1 is within the supported range but untested. The 26.3 production-like client crashed at startup on the test machine in about half of the launches, with and without CryptPacket (native access violations), so that mode could not be run to completion in one go; every scenario that did start passed.
+- The `+1.21` jar on Minecraft 1.21, 1.21.1, 1.21.4, 1.21.8, 1.21.10 and 1.21.11. These runs used a production-like runtime: the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar).
+- The `+26` jar on Minecraft 26.1, 26.1.2 and 26.2 (production-like runtime, one jar compiled against 26.1) and on 26.3 (development client). Minecraft 26.1.1 is within the supported range but untested. The 26.3 production-like client crashed at startup on the test machine in about half of the launches, with and without CryptPacket (native access violations), so that mode could not be run to completion in one go; every scenario that did start passed.
 
 Minecraft 1.21.2, 1.21.3, 1.21.5, 1.21.6, 1.21.7 and 1.21.9 are expected to work with the 1.21.x jar (same intermediary classes and API signatures) but have not been tested.
 
@@ -98,10 +98,14 @@ Example: verify the 1.21.x jar on Minecraft 1.21.8. First build a verification j
 
 ```powershell
 gradle :fabric:mc-1.21:remapJar -PwithHarness=true
-Copy-Item fabric/mc-1.21/build/libs/cryptpacket-fabric-1.21.x-0.1.0-SNAPSHOT.jar $env:TEMP/cryptpacket-verify.jar
+Copy-Item fabric/mc-1.21/build/libs/cryptpacket-fabric-0.1.0+1.21.jar $env:TEMP/cryptpacket-verify.jar
 powershell -File integration/verify-fabric.ps1 -Project :fabric:mc-1.21 -McVersion 1.21.8 -Task runProductionClient -GradleArgs "-PprodJar=$env:TEMP/cryptpacket-verify.jar"
 ```
 
 `-PprodJar` needs an absolute path to the jar. The harness jar is for verification only and must never be distributed.
 
 In Windows PowerShell 5.1, a bare `-Pmc=1.21.11` typed by hand is split at the dots; pass such properties through the script (`-McVersion`) or quote them.
+
+## License
+
+GPL-3.0-only; see `LICENSE`. The Velocity jar bundles NightConfig (LGPL-3.0), see `THIRD-PARTY-NOTICES.md`.

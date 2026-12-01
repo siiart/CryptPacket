@@ -3,6 +3,7 @@
 	"id": "cryptpacket",
 	"version": "${version}",
 	"name": "CryptPacket",
+	"license": "GPL-3.0-only",
 	"description": "Authenticated encryption between Minecraft clients and the proxy.",
 	"environment": "client",
 	"entrypoints": {

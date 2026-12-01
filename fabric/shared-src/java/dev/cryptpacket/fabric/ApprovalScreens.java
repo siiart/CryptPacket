@@ -18,13 +18,15 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Adds "Trust the new key..." to the disconnect screen after a key change, behind a confirmation.
- * Once the key is trusted the same button reconnects with the server-list entry that was refused.
+ * Once the key is trusted the same button reconnects with the server-list entry that was refused, by itself after a
+ * short countdown unless the player leaves the screen first.
  */
 final class ApprovalScreens {
 
     private static final Logger LOG = LoggerFactory.getLogger("cryptpacket");
     private static final int WIDTH = 200;
     private static final int HEIGHT = 20;
+    private static final long COUNTDOWN_NANOS = 5_000_000_000L;
 
     /** The button of the disconnect screen being shown, with what it needs after the key is trusted. */
     private static final class Offer {
@@ -33,6 +35,8 @@ final class ApprovalScreens {
         final ServerData server;
         final Button button;
         boolean trusted;
+        long deadline;
+        int shown;
 
         Offer(Screen screen, PendingApproval.Request request, ServerData server, Button button) {
             this.screen = screen;
@@ -58,6 +62,7 @@ final class ApprovalScreens {
     static void register(ClientRuntime runtime) {
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (!(screen instanceof DisconnectedScreen)) {
+                cancelCountdown(screen);
                 return;
             }
             // Initializing the same screen again (resize, returning from the dialog) keeps its button.
@@ -75,6 +80,7 @@ final class ApprovalScreens {
             Offer offer = current;
             if (offer != null) {
                 place(offer.button, offer.screen);
+                countDown(client, offer);
             }
         });
     }
@@ -86,7 +92,7 @@ final class ApprovalScreens {
         Button button = Button.builder(Component.literal("Trust the new key..."), pressed -> {
             Offer offer = holder[0];
             if (offer.trusted) {
-                reconnect(client, screen, offer.server);
+                reconnect(client, screen, offer);
             } else {
                 McCompat.showScreen(client, confirmation(client, screen, runtime, offer));
             }
@@ -102,9 +108,37 @@ final class ApprovalScreens {
         button.setY(screen.height - 30);
     }
 
-    private static void reconnect(Minecraft client, Screen parent, ServerData server) {
+    private static void reconnect(Minecraft client, Screen parent, Offer offer) {
+        offer.deadline = 0;
+        ServerData server = offer.server;
         LOG.info("event=reconnect server={}", server.ip);
         ConnectScreen.startConnecting(parent, client, ServerAddress.parseString(server.ip), server, false, null);
+    }
+
+    private static void countDown(Minecraft client, Offer offer) {
+        if (offer.deadline == 0) {
+            return;
+        }
+        long left = offer.deadline - System.nanoTime();
+        if (left <= 0) {
+            LOG.info("event=auto_reconnect server={}", offer.server.ip);
+            reconnect(client, offer.screen, offer);
+            return;
+        }
+        int seconds = (int) ((left + 999_999_999L) / 1_000_000_000L);
+        if (seconds != offer.shown) {
+            offer.shown = seconds;
+            offer.button.setMessage(Component.literal("Key trusted - reconnect (" + seconds + ")"));
+        }
+    }
+
+    /** Any other screen opening means the player left; the reconnect must not pull them back. */
+    private static void cancelCountdown(Screen opened) {
+        Offer offer = current;
+        if (offer != null && offer.screen != opened && offer.deadline != 0) {
+            offer.deadline = 0;
+            LOG.info("event=auto_reconnect_cancelled");
+        }
     }
 
     private static Screen confirmation(Minecraft client, Screen parent, ClientRuntime runtime, Offer offer) {
@@ -133,7 +167,7 @@ final class ApprovalScreens {
     private static void trusted(Offer offer) {
         if (offer.server != null) {
             offer.trusted = true;
-            offer.button.setMessage(Component.literal("Key trusted - reconnect"));
+            offer.deadline = System.nanoTime() + COUNTDOWN_NANOS;
         } else {
             // Without the original server-list entry a reconnect could use another address (virtual hosts).
             offer.button.setMessage(Component.literal("Key trusted - reconnect from the server list"));

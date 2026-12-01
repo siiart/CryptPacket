@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'dev.cryptpacket'
-version = '0.1.0-SNAPSHOT'
+version = '0.1.0+1.21'
 
 // Compile against the oldest supported version (1.21); -Pmc=<version> only selects the runtime to launch.
 def fabricApi = [
@@ -27,7 +27,7 @@ def prodJar = providers.gradleProperty('prodJar').getOrNull()
 sourceSets.main.java.srcDir('../shared-src/java')
 
 base {
-	archivesName = 'cryptpacket-fabric-1.21.x'
+	archivesName = 'cryptpacket-fabric'
 }
 
 def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir', 'keepOpen'].collectEntries {
@@ -85,6 +85,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 jar {
+	from(rootProject.file('LICENSE')) { into 'META-INF' }
 	if (!withHarness) {
 		exclude 'dev/cryptpacket/fabric/harness/**'
 	}
