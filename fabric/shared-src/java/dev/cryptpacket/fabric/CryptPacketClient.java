@@ -26,14 +26,10 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class CryptPacketClient implements ClientModInitializer {
-
-    public static final Identifier HELLO = Identifier.fromNamespaceAndPath("cryptpacket", "hello");
-    public static final Identifier HANDSHAKE = Identifier.fromNamespaceAndPath("cryptpacket", "handshake");
 
     private static final Logger LOG = LoggerFactory.getLogger("cryptpacket");
     private static final Map<ClientHandshakePacketListenerImpl, ClientLoginFlow> FLOWS =
@@ -53,9 +49,9 @@ public final class CryptPacketClient implements ClientModInitializer {
 
         ClientLoginConnectionEvents.INIT.register((handler, client) ->
                 FLOWS.put(handler, runtime.newFlow(serverId(handler))));
-        ClientLoginNetworking.registerGlobalReceiver(HELLO,
+        ClientLoginNetworking.registerGlobalReceiver(McCompat.HELLO,
                 (client, handler, buf, listeners) -> onHello(handler, buf));
-        ClientLoginNetworking.registerGlobalReceiver(HANDSHAKE,
+        ClientLoginNetworking.registerGlobalReceiver(McCompat.HANDSHAKE,
                 (client, handler, buf, listeners) -> onHandshake(handler, buf));
         ClientConfigurationConnectionEvents.INIT.register((handler, client) -> refuseAtConfiguration(handler));
         ApprovalScreens.register(runtime);

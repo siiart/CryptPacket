@@ -3,7 +3,6 @@ package dev.cryptpacket.fabric;
 import dev.cryptpacket.fabric.common.ClientRuntime;
 import dev.cryptpacket.fabric.common.PendingApproval;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -24,9 +23,9 @@ final class ApprovalScreens {
             }
             runtime.approvals().peek().ifPresent(request -> {
                 Button button = Button.builder(Component.literal("Trust the new key..."),
-                        pressed -> client.setScreenAndShow(confirmation(client, screen, runtime, request)))
+                        pressed -> McCompat.showScreen(client, confirmation(client, screen, runtime, request)))
                         .bounds(width / 2 - 100, height - 30, 200, 20).build();
-                Screens.getWidgets(screen).add(button);
+                McCompat.widgets(screen).add(button);
             });
         });
     }
@@ -41,7 +40,7 @@ final class ApprovalScreens {
             if (accepted) {
                 runtime.approvals().approve(request, runtime.trust());
             }
-            client.setScreenAndShow(parent);
+            McCompat.showScreen(client, parent);
         }, Component.literal("Trust the new server key?"), message);
     }
 }

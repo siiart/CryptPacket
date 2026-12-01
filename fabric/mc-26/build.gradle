@@ -23,6 +23,8 @@ loom.runs.configureEach { run ->
 	}
 }
 
+sourceSets.main.java.srcDir('../shared-src/java')
+
 dependencies {
 	minecraft 'com.mojang:minecraft:26.3'
 	implementation 'net.fabricmc:fabric-loader:0.20.1'

@@ -3,6 +3,7 @@ package dev.cryptpacket.fabric.harness;
 import dev.cryptpacket.core.netty.RecordLayer;
 import dev.cryptpacket.core.suite.NoiseNxSuite;
 import dev.cryptpacket.fabric.CryptPacketClient;
+import dev.cryptpacket.fabric.McCompat;
 import dev.cryptpacket.fabric.common.ServerId;
 import dev.cryptpacket.fabric.mixin.CommonListenerAccessor;
 import dev.cryptpacket.fabric.mixin.ConnectionAccessor;
@@ -11,7 +12,6 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectio
 import net.fabricmc.fabric.api.client.networking.v1.ClientLoginNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -40,8 +40,8 @@ public final class AutoConnect {
                     "SHA256:bogus");
         }
         if (Boolean.getBoolean("cryptpacket.disabled")) {
-            ClientLoginNetworking.unregisterGlobalReceiver(CryptPacketClient.HELLO);
-            ClientLoginNetworking.unregisterGlobalReceiver(CryptPacketClient.HANDSHAKE);
+            ClientLoginNetworking.unregisterGlobalReceiver(McCompat.HELLO);
+            ClientLoginNetworking.unregisterGlobalReceiver(McCompat.HANDSHAKE);
             LOG.info("CRYPTPACKET_RESULT disabled");
         }
         ClientConfigurationConnectionEvents.INIT.register((handler, client) ->
@@ -52,7 +52,7 @@ public final class AutoConnect {
         });
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (screen instanceof DisconnectedScreen) {
-                boolean offered = Screens.getWidgets(screen).stream()
+                boolean offered = McCompat.widgets(screen).stream()
                         .anyMatch(widget -> widget.getMessage().getString().startsWith("Trust the new key"));
                 LOG.info("CRYPTPACKET_RESULT disconnected approval_button={}", offered);
             }
@@ -69,7 +69,7 @@ public final class AutoConnect {
     private static void onTick(Minecraft client) {
         ticks++;
         String target = System.getProperty("cryptpacket.autoconnect");
-        if (!started && ticks > 100 && client.level == null && client.gui.screen() != null) {
+        if (!started && ticks > 100 && client.level == null && McCompat.currentScreen(client) != null) {
             started = true;
             LOG.info("CRYPTPACKET_RESULT connecting target={}", target);
             ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(target),
@@ -84,7 +84,7 @@ public final class AutoConnect {
             client.stop();
         }
         if (started && joinedAt < 0 && ticks > 500 && client.level == null
-                && !(client.gui.screen() instanceof ConnectScreen)) {
+                && !(McCompat.currentScreen(client) instanceof ConnectScreen)) {
             LOG.info("CRYPTPACKET_RESULT stopping_without_join");
             started = false;
             client.stop();
