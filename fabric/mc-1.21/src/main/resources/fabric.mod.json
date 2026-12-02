@@ -5,6 +5,12 @@
 	"name": "CryptPacket",
 	"authors": ["siiart"],
 	"license": "GPL-3.0-only",
+	"icon": "assets/cryptpacket/icon.png",
+	"contact": {
+		"homepage": "https://github.com/siiart/CryptPacket",
+		"sources": "https://github.com/siiart/CryptPacket",
+		"issues": "https://github.com/siiart/CryptPacket/issues"
+	},
 	"description": "Authenticated encryption between Minecraft clients and the proxy.",
 	"environment": "client",
 	"entrypoints": {
