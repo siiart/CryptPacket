@@ -12,3 +12,15 @@ bin/
 fabric/mc-26/run*/
 fabric/mc-1.21/run*/
 .claude/worktrees/
+out/
+logs/
+*.log
+hs_err_pid*
+replay_pid*
+local.properties
+.vscode/
+__pycache__/
+.claude/settings.local.json
+*.pem
+*.jks
+*.p12

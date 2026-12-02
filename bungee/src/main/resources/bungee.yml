@@ -1,5 +1,5 @@
 name: CryptPacket
 version: '${version}'
-main: dev.cryptpacket.bungee.CryptPacketPlugin
+main: io.github.siiart.cryptpacket.bungee.CryptPacketPlugin
 description: Authenticated encryption between Minecraft clients and the proxy
 author: siiart

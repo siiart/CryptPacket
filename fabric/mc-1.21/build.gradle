@@ -4,7 +4,7 @@ plugins {
 	id 'net.fabricmc.fabric-loom-remap' version '1.19.6'
 }
 
-group = 'dev.cryptpacket'
+group = 'io.github.siiart.cryptpacket'
 version = '0.1.0+1.21'
 
 // Compile against the oldest supported version (1.21); -Pmc=<version> only selects the runtime to launch.
@@ -102,6 +102,6 @@ tasks.withType(JavaCompile).configureEach {
 jar {
 	from(rootProject.file('LICENSE')) { into 'META-INF' }
 	if (!withHarness) {
-		exclude 'dev/cryptpacket/fabric/harness/**'
+		exclude 'io/github/siiart/cryptpacket/fabric/harness/**'
 	}
 }

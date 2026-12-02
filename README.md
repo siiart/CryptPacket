@@ -21,7 +21,7 @@ The mod needs Fabric Loader 0.20.1 or newer and Fabric API. Server plugins need 
 
 ## For players
 
-1. Put the jar that matches your Minecraft version in `mods`.
+1. Put the jar that matches your Minecraft version in `mods/`.
 2. Join a server that runs CryptPacket. Its key fingerprint is pinned the first time, and the F3 screen shows `CryptPacket: encrypted (<suite>)`.
 3. If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced.
 

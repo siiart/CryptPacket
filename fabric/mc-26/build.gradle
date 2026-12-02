@@ -4,7 +4,7 @@ plugins {
 	id 'net.fabricmc.fabric-loom' version '1.19.6'
 }
 
-group = 'dev.cryptpacket'
+group = 'io.github.siiart.cryptpacket'
 version = '0.1.0+26'
 
 base {
@@ -94,6 +94,6 @@ tasks.withType(JavaCompile).configureEach {
 jar {
 	from(rootProject.file('LICENSE')) { into 'META-INF' }
 	if (!withHarness) {
-		exclude 'dev/cryptpacket/fabric/harness/**'
+		exclude 'io/github/siiart/cryptpacket/fabric/harness/**'
 	}
 }

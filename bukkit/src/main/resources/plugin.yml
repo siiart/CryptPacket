@@ -1,6 +1,6 @@
 name: CryptPacket
 version: '${version}'
-main: dev.cryptpacket.bukkit.CryptPacketPlugin
+main: io.github.siiart.cryptpacket.bukkit.CryptPacketPlugin
 api-version: '1.13'
 description: Authenticated encryption between Minecraft clients and the server
 author: siiart

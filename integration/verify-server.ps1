@@ -196,7 +196,7 @@ try {
         Assert-That "after the reload: injected plaintext is refused" ($r.Code -ne 0 -and $r.Output -notmatch "LOGIN_SUCCESS")
         Assert-That "after the reload: the server list ping still works" ((Get-Status) -match '"version"')
         $logs = Get-Logs $service
-        $bad = $logs -split "`n" | Where-Object { $_ -match "\[CryptPacket\].*(WARN|SEVERE|ERROR)|dev\.cryptpacket|Exception" }
+        $bad = $logs -split "`n" | Where-Object { $_ -match "\[CryptPacket\].*(WARN|SEVERE|ERROR)|io\.github\.siiart\.cryptpacket|Exception" }
         Assert-That "no plugin errors or stack traces in the log" (-not $bad)
         $bad | Select-Object -First 10 | ForEach-Object { Write-Host "  $_" }
     }

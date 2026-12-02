@@ -1,7 +1,7 @@
 {
 	"required": true,
 	"minVersion": "0.8",
-	"package": "dev.cryptpacket.fabric.mixin",
+	"package": "io.github.siiart.cryptpacket.fabric.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"CommonListenerAccessor",

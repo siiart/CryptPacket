@@ -143,7 +143,7 @@ try {
     }
     else {
         # Anything that names the plugin, plus any stack trace, counts as a plugin error.
-        $bad = $logs -split "`n" | Where-Object { $_ -match "\[CryptPacket\].*(WARN|SEVERE|ERROR)|dev\.cryptpacket|Exception" }
+        $bad = $logs -split "`n" | Where-Object { $_ -match "\[CryptPacket\].*(WARN|SEVERE|ERROR)|io\.github\.siiart\.cryptpacket|Exception" }
         Assert-That "no plugin errors or stack traces in the server log" (-not $bad)
         $bad | Select-Object -First 10 | ForEach-Object { Write-Host "  $_" }
     }

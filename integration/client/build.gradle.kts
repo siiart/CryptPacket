@@ -2,7 +2,7 @@ plugins {
     application
 }
 
-group = "dev.cryptpacket"
+group = "io.github.siiart.cryptpacket"
 version = "0.1.0"
 
 java {
@@ -24,5 +24,5 @@ tasks.withType<JavaCompile> {
 }
 
 application {
-    mainClass = "dev.cryptpacket.integration.client.HeadlessClient"
+    mainClass = "io.github.siiart.cryptpacket.integration.client.HeadlessClient"
 }
