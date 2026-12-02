@@ -17,6 +17,7 @@ repositories {
 }
 
 dependencies {
+    implementation(project(":server"))
     implementation(project(":core"))
     implementation("com.electronwill.night-config:toml:3.9.0")
 

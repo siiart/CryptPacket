@@ -1,0 +1,7 @@
+# Suites offered to clients, in order of preference.
+suites:
+  - noise-nx-25519-chachapoly-sha256
+
+# Disconnect clients that do not support CryptPacket.
+# Do not enable this on a server behind a proxy: the proxy cannot encrypt, so every player would be refused.
+require-encryption: false

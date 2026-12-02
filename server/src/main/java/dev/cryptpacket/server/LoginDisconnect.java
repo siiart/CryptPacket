@@ -1,4 +1,4 @@
-package dev.cryptpacket.velocity;
+package dev.cryptpacket.server;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
  * protocol versions and is written before compression or encryption is enabled, so it can be built without
  * Velocity internals.
  */
-final class LoginDisconnect {
+public final class LoginDisconnect {
 
     private static final int PACKET_ID = 0x00;
 
@@ -17,7 +17,7 @@ final class LoginDisconnect {
     }
 
     /** Returns the unframed packet: packet id followed by the JSON string. The frame encoder adds the length. */
-    static ByteBuf encode(String reason) {
+    public static ByteBuf encode(String reason) {
         byte[] json = ("{\"text\":\"" + escape(reason) + "\"}").getBytes(StandardCharsets.UTF_8);
         ByteBuf buffer = Unpooled.buffer(json.length + 6);
         writeVarInt(buffer, PACKET_ID);

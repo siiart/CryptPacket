@@ -1,7 +1,13 @@
 # CryptPacket
 
-Authenticated encryption between Minecraft Java clients and a Velocity proxy.
+Authenticated encryption between Minecraft Java clients and a server or proxy: Velocity, BungeeCord, or a Bukkit-family server (Paper, Spigot, Folia and others).
 Vanilla clients keep working: they are connected without CryptPacket unless the server requires it.
+
+| Server side | Jar | Config |
+| --- | --- | --- |
+| [Velocity](#velocity) | `cryptpacket-velocity-0.1.0.jar` | `plugins/cryptpacket/config.toml` |
+| [Paper, Spigot, Bukkit, Folia](#paper-spigot-bukkit-folia) | `cryptpacket-bukkit-0.1.0.jar` | `plugins/CryptPacket/config.yml` |
+| [BungeeCord](#bungeecord) | `cryptpacket-bungee-0.1.0.jar` | `plugins/CryptPacket/config.yml` |
 
 The Fabric client mod supports Minecraft 1.21 through 1.21.11 and Minecraft 26.1 through 26.3 (see [Fabric client](#fabric-client)).
 Clients without the mod connect unencrypted (or are refused when `require-encryption = true`).
@@ -31,6 +37,37 @@ New key files are readable only by their owner (mode `rw-------`; on Windows the
 
 The plugin is compiled against Velocity API 3.5.1 with `--release 21`, and has been tested on Velocity 3.4.0 and 4.3.1.
 It needs a Java 21 or newer runtime.
+
+## Paper, Spigot, Bukkit, Folia
+
+1. Build the jar with `gradle :bukkit:jar` (output in `bukkit/build/libs/cryptpacket-bukkit-0.1.0.jar`) and put it in the server's `plugins` folder.
+2. The server logs the key fingerprint of each offered suite on start; `/cryptpacket info` (permission `cryptpacket.admin`, default: operators) prints it again.
+3. Edit `plugins/CryptPacket/config.yml` (created on first start) and restart:
+
+```yaml
+# Suites offered to clients, in order of preference.
+suites:
+  - noise-nx-25519-chachapoly-sha256
+
+# Disconnect clients that do not support CryptPacket.
+require-encryption: false
+```
+
+Suites, keys and the meaning of `require-encryption` are the same as for Velocity (see above). Keys are stored in `plugins/CryptPacket/keys/`.
+
+Neither Bukkit nor Paper offers a hook into the login phase, so the plugin installs its own Netty handler at the head of every connection the server accepts. The handler holds back the handshake and login start packets, runs the negotiation with login plugin messages (Minecraft 1.13 and newer), and then hands the held packets to the server unchanged; the server never sees the negotiation. Status pings are passed through untouched. This reaches into the server's internals: the list of listening channels is found by its type, and a server version where that fails logs an error. If that happens, logins continue unencrypted, or are refused when `require-encryption` is `true`.
+
+The jar needs Java 21 or newer. It is built against the Spigot 1.21 API and declares `api-version: 1.13`.
+
+**Behind a proxy**: do not install the plugin on a backend server that only the proxy connects to, and never set `require-encryption: true` there. The proxy cannot negotiate encryption with a backend (it answers the query with "not understood"), so every player would be refused. Install it on the proxy, or on a server players connect to directly.
+
+## BungeeCord
+
+1. Build the jar with `gradle :bungee:jar` (output in `bungee/build/libs/cryptpacket-bungee-0.1.0.jar`) and put it in the proxy's `plugins` folder.
+2. Fingerprints are logged on start, and `/cryptpacket` prints them again (permission `cryptpacket.admin`).
+3. Edit `plugins/CryptPacket/config.yml` (same keys as the Bukkit plugin above) and restart.
+
+The plugin uses the BungeeCord API `ProxyServer.Unsafe#setFrontendChannelInitializer` to put the same login handler in front of every client connection, so it needs a BungeeCord build that has this API (compiled against `1.21-R0.4`). On a build without it, the plugin logs an error and logins continue unencrypted, or are refused when `require-encryption` is `true`. Java 21 or newer is required.
 
 ## Fabric client
 
@@ -83,6 +120,26 @@ The 26.3 production-like client crashed at startup on the test machine in about 
 
 A client without any mod (Fabric Loader only) joins a proxy that has the plugin installed: checked on 1.21.8 (`smoke-fabric.ps1 -Mode vanilla`).
 
+### Verified server plugins
+
+`integration/verify-server.ps1` (12 checks, `require-encryption` off and on) passed on Minecraft 1.21.8 with a protocol 772 headless client:
+
+- Paper 1.21.8, Spigot 1.21.8 and Folia 1.21.8 with the Bukkit plugin.
+- BungeeCord (the build current at the time, API 26.1) with the BungeeCord plugin, forwarding to a vanilla server.
+
+On a real client (1.21.8, offline mode): the `+1.21` jar joined Paper directly and through BungeeCord with `record_layer=true`, and a client without any mod joined Paper. Paper in online mode (fake session server) negotiated CryptPacket first and Mojang's own encryption on top of it. BungeeCord in front of a Paper backend, both with the plugin and `require-encryption: false`, let both an encrypted and a vanilla client in.
+
+Also checked:
+
+- Purpur 1.21.8 passed the same 12 checks.
+- Folia 1.21.8 with a real client (`integration/smoke-server.ps1 -ServerType FOLIA`): the `+1.21` jar encrypted and joined, a client without any mod joined, `/cryptpacket info` answered, and the plugin disabled at shutdown; the server log had no plugin warnings, errors or stack traces. (Folia logs `No key layers in MapLike[{}]` while it creates the flat test world, with or without the plugin.)
+- BungeeCord in online mode (`verify-server.ps1 -Target bungee -Online`, 15 checks): BungeeCord authenticated the players against a fake session server that answers to `sessionserver.mojang.com` inside the Docker network, with CryptPacket negotiated first and Mojang's encryption on top.
+- Velocity in front of Paper with the plugin on both (`smoke-server.ps1 -Proxy velocity`): a real client with the mod and one without it joined. With `require-encryption: true` on the backend nobody gets in, as the warning above says: the backend logs `rejected: client does not support encryption` for the proxy's connection.
+- The failure path (`verify-server.ps1 -HookFailure`, started with `-Dcryptpacket.simulateHookFailure=true`, which makes the hook fail on purpose): with `require-encryption: false` logins continue unencrypted, with `true` every login is refused with a message, on Paper and on BungeeCord. The server list ping keeps working.
+- Reloading (`verify-server.ps1 -Target paper -Reload`, Paper's `/bukkit:reload confirm`): the plugin was disabled and enabled again, and encrypted, vanilla and injected connections behaved as before.
+
+Not verified for the server plugins: Minecraft versions other than 1.21.8 (the login messages exist since 1.13, but nothing older than 1.21 was run), Bukkit forks other than Paper, Spigot, Folia and Purpur, and BungeeCord forks.
+
 Not verified:
 
 - Real Mojang authentication (the tests used a fake session server).
@@ -99,6 +156,8 @@ Not verified:
 
 - `gradle build` runs the unit tests of every module.
 - `integration/verify-velocity.ps1` runs the Velocity plugin against real proxies and backends in Docker (requires Docker Desktop).
+- `integration/verify-server.ps1 -Target paper|bungee` runs the Bukkit or the BungeeCord plugin against a real server in Docker with the headless test client (12 checks: upgrade, vanilla fallback, refused plaintext injection, clients older than 1.13, server list ping, with `require-encryption` off and on). `-ServerType` picks another Bukkit server (`SPIGOT`, `FOLIA`, `PURPUR`, ...), `-McVersion` and `-Protocol` the version. The servers run in offline mode unless `-Online` (BungeeCord) is given. Instead of the 12 checks, `-HookFailure`, `-Reload` (Paper) and `-Online` (BungeeCord) run the scenarios described above.
+- `integration/smoke-server.ps1` is the same with a real Fabric client (1.21.x) against a Bukkit-family server (`-ServerType`), optionally behind Velocity (`-Proxy velocity`, with `-ProxyRequires`, `-BackendRequires` and `-ExpectRefused`). It checks the server log for plugin errors and the plugin's shutdown.
 - `integration/verify-fabric.ps1` launches a real Minecraft client against the same Docker stack (requires Docker Desktop; takes several minutes). Parameters:
   - `-Project`: Gradle project of the client (default `:fabric:mc-26`; use `:fabric:mc-1.21` for the 1.21.x jar).
   - `-McVersion`: Minecraft version of the client and the backend server (default: 26.3; always set it for the 1.21.x jar).
@@ -121,4 +180,4 @@ In Windows PowerShell 5.1, a bare `-Pmc=1.21.11` typed by hand is split at the d
 
 ## License
 
-GPL-3.0-only; see `LICENSE`. The Velocity jar bundles NightConfig (LGPL-3.0), see `THIRD-PARTY-NOTICES.md`.
+Copyright (C) 2026 siiart. GPL-3.0-only; see `LICENSE`. The Velocity jar bundles NightConfig (LGPL-3.0), see `THIRD-PARTY-NOTICES.md`.

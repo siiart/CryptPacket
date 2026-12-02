@@ -1,0 +1,17 @@
+name: CryptPacket
+version: '${version}'
+main: dev.cryptpacket.bukkit.CryptPacketPlugin
+api-version: '1.13'
+description: Authenticated encryption between Minecraft clients and the server
+author: siiart
+folia-supported: true
+load: STARTUP
+commands:
+  cryptpacket:
+    description: Shows the CryptPacket key fingerprints
+    usage: /cryptpacket info
+    permission: cryptpacket.admin
+permissions:
+  cryptpacket.admin:
+    description: Use /cryptpacket
+    default: op

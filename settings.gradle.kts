@@ -9,6 +9,9 @@ pluginManagement {
 rootProject.name = "cryptpacket"
 
 include("core")
+include("server")
+include("bukkit")
+include("bungee")
 include("velocity")
 include("fabric:common")
 include("fabric:mc-26")

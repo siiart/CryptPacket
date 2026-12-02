@@ -4,8 +4,15 @@ services:
     command: python /app/server.py
     ports:
       - "8089:8089"
+    # Also answers as the real session server's host name inside the network (for BungeeCord, which cannot be
+    # pointed elsewhere); it serves HTTPS on 443 only when /certs holds a certificate.
+    networks:
+      default:
+        aliases:
+          - sessionserver.mojang.com
     volumes:
       - ./session:/app:ro
+      - ${SESSION_CERTS_DIR:-./session}:/certs:ro
 
   minecraft:
     image: itzg/minecraft-server:java25
@@ -34,3 +41,45 @@ services:
     volumes:
       - ./${PROXY_DIR:-proxy}:/server
       - ../../velocity/build/libs:/plugins:ro
+
+  # A Paper server with the CryptPacket Bukkit plugin, reachable on 25568. PAPER_PLUGINS_DIR holds the plugin jar
+  # and CryptPacket/config.yml (the verification script assembles it).
+  paper:
+    image: itzg/minecraft-server:java25
+    profiles: ["paper"]
+    depends_on:
+      - session
+    ports:
+      - "25568:25565"
+    environment:
+      EULA: "TRUE"
+      TYPE: "${PAPER_TYPE:-PAPER}"
+      VERSION: "${PAPER_VERSION:-1.21.8}"
+      ONLINE_MODE: "${PAPER_ONLINE:-FALSE}"
+      MODE: creative
+      LEVEL_TYPE: flat
+      SPAWN_PROTECTION: "0"
+      MEMORY: 1G
+      JVM_OPTS: "${PAPER_JVM_OPTS:-}"
+    # PAPER_ALIAS=minecraft puts this server where the Velocity configuration expects its backend.
+    networks:
+      default:
+        aliases:
+          - "${PAPER_ALIAS:-paper}"
+    volumes:
+      - ${PAPER_PLUGINS_DIR:-./paper-plugins}:/plugins:ro
+
+  # A BungeeCord proxy with the CryptPacket plugin, reachable on 25569, forwarding to the "minecraft" backend.
+  # BUNGEE_CONFIG_DIR holds BungeeCord's config.yml, BUNGEE_PLUGINS_DIR the plugin jar and CryptPacket/config.yml.
+  bungee:
+    image: itzg/mc-proxy:latest
+    profiles: ["bungee"]
+    ports:
+      - "25569:25577"
+    environment:
+      TYPE: BUNGEECORD
+      JVM_OPTS: "${BUNGEE_JVM_OPTS:-}"
+    volumes:
+      - ${BUNGEE_CONFIG_DIR:-./bungee-config}:/config:ro
+      - ${BUNGEE_PLUGINS_DIR:-./bungee-plugins}:/plugins:ro
+      - ${BUNGEE_TRUST_DIR:-./session}:/trust:ro

@@ -1,4 +1,4 @@
-package dev.cryptpacket.velocity;
+package dev.cryptpacket.server;
 
 /** The plugin configuration is missing or invalid. */
 public final class ConfigException extends Exception {

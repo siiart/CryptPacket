@@ -1,4 +1,4 @@
-package dev.cryptpacket.velocity;
+package dev.cryptpacket.server;
 
 /** The Netty channel of a login connection could not be reached. */
 public final class ChannelUnavailableException extends Exception {

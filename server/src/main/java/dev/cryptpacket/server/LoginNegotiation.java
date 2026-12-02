@@ -1,4 +1,4 @@
-package dev.cryptpacket.velocity;
+package dev.cryptpacket.server;
 
 import dev.cryptpacket.core.HandshakeException;
 import dev.cryptpacket.core.negotiation.ServerNegotiator;

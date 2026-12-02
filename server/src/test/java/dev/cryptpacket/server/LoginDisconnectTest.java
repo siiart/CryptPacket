@@ -1,4 +1,4 @@
-package dev.cryptpacket.velocity;
+package dev.cryptpacket.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

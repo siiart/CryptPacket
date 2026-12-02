@@ -9,31 +9,28 @@ import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.LoginPhaseConnection;
 import com.velocitypowered.api.proxy.ProxyServer;
 import dev.cryptpacket.core.negotiation.ServerNegotiator;
-import dev.cryptpacket.core.suite.HandshakeSuite;
-import dev.cryptpacket.core.suite.StaticKeyStore;
-import dev.cryptpacket.core.suite.SuiteRegistry;
-import dev.cryptpacket.core.trust.Fingerprint;
+import dev.cryptpacket.server.ChannelUnavailableException;
+import dev.cryptpacket.server.ConfigException;
+import dev.cryptpacket.server.CryptPacketServer;
+import dev.cryptpacket.server.LoginNegotiation;
+import dev.cryptpacket.server.PluginConfig;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.Component;
 import org.slf4j.Logger;
 
 @Plugin(id = "cryptpacket", name = "CryptPacket", version = "0.1.0",
-        description = "Authenticated encryption between Minecraft clients and the proxy")
+        description = "Authenticated encryption between Minecraft clients and the proxy",
+        authors = "siiart")
 public final class CryptPacketPlugin {
 
     private static final Component REQUIRED = Component.text(LoginNegotiation.REQUIRED_MESSAGE);
-
-    private record Active(PluginConfig config, SuiteRegistry registry, StaticKeyStore keys) {
-    }
 
     private final ProxyServer server;
     private final Logger logger;
     private final Path dataDirectory;
     private final AtomicBoolean channelWarned = new AtomicBoolean();
-    private volatile Active active;
+    private volatile CryptPacketServer active;
 
     @Inject
     public CryptPacketPlugin(ProxyServer server, Logger logger, @DataDirectory Path dataDirectory) {
@@ -45,22 +42,14 @@ public final class CryptPacketPlugin {
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
         try {
-            PluginConfig config = PluginConfig.load(dataDirectory.resolve("config.toml"));
-            SuiteRegistry registry = SuiteRegistry.defaults();
-            StaticKeyStore keys = new StaticKeyStore(dataDirectory.resolve("keys"));
-            new ServerNegotiator(registry, config.suites(), keys);
-
-            Map<String, String> fingerprints = new LinkedHashMap<>();
-            for (String id : config.suites()) {
-                HandshakeSuite suite = registry.find(id).orElseThrow();
-                String fingerprint = Fingerprint.of(keys.identityFor(suite).publicKey());
-                fingerprints.put(id, fingerprint);
-                logger.info("suite {} key fingerprint {}", id, fingerprint);
-            }
+            PluginConfig config = TomlConfig.load(dataDirectory.resolve("config.toml"));
+            CryptPacketServer state = CryptPacketServer.create(config, dataDirectory);
+            state.fingerprints().forEach((id, fingerprint) ->
+                    logger.info("suite {} key fingerprint {}", id, fingerprint));
             server.getCommandManager().register(
                     server.getCommandManager().metaBuilder("cryptpacket").plugin(this).build(),
-                    new InfoCommand(fingerprints, config.requireEncryption()));
-            active = new Active(config, registry, keys);
+                    new InfoCommand(state.fingerprints(), config.requireEncryption()));
+            active = state;
         } catch (ConfigException | RuntimeException e) {
             logger.error("CryptPacket is disabled: {}", e.getMessage(), e);
         }
@@ -68,7 +57,7 @@ public final class CryptPacketPlugin {
 
     @Subscribe
     public void onPreLogin(PreLoginEvent event) {
-        Active current = active;
+        CryptPacketServer current = active;
         if (current == null || !event.getResult().isAllowed()) {
             return;
         }
@@ -93,8 +82,7 @@ public final class CryptPacketPlugin {
             return;
         }
         try {
-            ServerNegotiator negotiator =
-                    new ServerNegotiator(current.registry(), current.config().suites(), current.keys());
+            ServerNegotiator negotiator = current.newNegotiator();
             new LoginNegotiation(negotiator, new VelocityLoginTransport(login), require,
                     (outcome, detail) -> log(user, outcome, detail)).start();
         } catch (RuntimeException e) {

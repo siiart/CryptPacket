@@ -1,0 +1,7 @@
+# Suites offered to clients, in order of preference.
+suites:
+  - noise-nx-25519-chachapoly-sha256
+
+# Disconnect clients that do not support CryptPacket.
+# Clients older than Minecraft 1.13 cannot encrypt and are refused too.
+require-encryption: false

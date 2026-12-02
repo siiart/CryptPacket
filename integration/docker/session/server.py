@@ -48,7 +48,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/minecraft/client":
             self.reply(discovery())
             return
-        if path != "/hasJoined":
+        if path not in ("/hasJoined", "/session/minecraft/hasJoined"):
             self.send_response(404)
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -78,4 +78,21 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def serve_tls():
+    # BungeeCord has the session server's host name built in; verify-server.ps1 -Online gives this container that
+    # name (a network alias) and a matching certificate under /certs.
+    import os
+    import ssl
+    import threading
+
+    if not os.path.exists("/certs/cert.pem"):
+        return
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain("/certs/cert.pem", "/certs/key.pem")
+    server = HTTPServer(("0.0.0.0", 443), Handler)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+serve_tls()
 HTTPServer(("0.0.0.0", 8089), Handler).serve_forever()

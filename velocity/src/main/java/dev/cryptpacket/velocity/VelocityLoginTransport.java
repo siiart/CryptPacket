@@ -2,6 +2,9 @@ package dev.cryptpacket.velocity;
 
 import com.velocitypowered.api.proxy.LoginPhaseConnection;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
+import dev.cryptpacket.server.ChannelUnavailableException;
+import dev.cryptpacket.server.LoginDisconnect;
+import dev.cryptpacket.server.LoginTransport;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFutureListener;
 import java.util.function.Consumer;

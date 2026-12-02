@@ -1,4 +1,4 @@
-package dev.cryptpacket.velocity;
+package dev.cryptpacket.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -14,7 +14,7 @@ import dev.cryptpacket.core.suite.NoiseNxSuite;
 import dev.cryptpacket.core.suite.StaticKey;
 import dev.cryptpacket.core.suite.SuiteRegistry;
 import dev.cryptpacket.core.trust.InMemoryTrustStore;
-import dev.cryptpacket.velocity.LoginNegotiation.Outcome;
+import dev.cryptpacket.server.LoginNegotiation.Outcome;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.embedded.EmbeddedChannel;

@@ -1,0 +1,502 @@
+package dev.cryptpacket.server;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.cryptpacket.core.HandshakeException;
+import dev.cryptpacket.core.negotiation.ClientNegotiator;
+import dev.cryptpacket.core.negotiation.ClientPolicy;
+import dev.cryptpacket.core.negotiation.ServerNegotiator;
+import dev.cryptpacket.core.netty.RecordLayer;
+import dev.cryptpacket.core.suite.NoiseNxSuite;
+import dev.cryptpacket.core.suite.StaticKey;
+import dev.cryptpacket.core.suite.SuiteRegistry;
+import dev.cryptpacket.core.trust.InMemoryTrustStore;
+import dev.cryptpacket.server.LoginNegotiation.Outcome;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class LoginInterceptorTest {
+
+    private static final int CURRENT_PROTOCOL = 767;
+
+    /** Stands for the real server: collects what the interceptor lets through. */
+    private static final class Sink extends ChannelInboundHandlerAdapter {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+
+        @Override
+        public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            ByteBuf buffer = (ByteBuf) msg;
+            byte[] copy = ByteBufUtil.getBytes(buffer);
+            bytes.write(copy, 0, copy.length);
+            buffer.release();
+        }
+    }
+
+    private record Request(int messageId, String identifier, byte[] payload) {
+    }
+
+    private final List<Outcome> outcomes = new ArrayList<>();
+    private final List<String> details = new ArrayList<>();
+    private Sink sink;
+    private EmbeddedChannel channel;
+    private ClientNegotiator client;
+    private ServerNegotiator server;
+
+    @BeforeEach
+    void setUp() {
+        SuiteRegistry registry = SuiteRegistry.defaults();
+        StaticKey identity = new NoiseNxSuite().generateIdentity();
+        server = new ServerNegotiator(registry, List.of(NoiseNxSuite.DEFAULT_ID), suite -> identity);
+        client = new ClientNegotiator(registry, ClientPolicy.defaults(), new InMemoryTrustStore(), "server");
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (channel != null) {
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    private void open(boolean require) {
+        sink = new Sink();
+        channel = new EmbeddedChannel(
+                new LoginInterceptor(() -> server, require, (outcome, detail) -> {
+                    outcomes.add(outcome);
+                    details.add(detail);
+                }),
+                sink);
+        // the interceptor must be first, as the injector installs it
+        assertEquals(LoginInterceptor.class, channel.pipeline().first().getClass());
+    }
+
+    // --- raw packet helpers ------------------------------------------------------------------------------------
+
+    private static void varInt(ByteArrayOutputStream out, int value) {
+        while ((value & ~0x7f) != 0) {
+            out.write((value & 0x7f) | 0x80);
+            value >>>= 7;
+        }
+        out.write(value);
+    }
+
+    private static byte[] frame(byte[] body) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        varInt(out, body.length);
+        out.writeBytes(body);
+        return out.toByteArray();
+    }
+
+    private static byte[] handshake(int protocol, String host, int nextState) {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        varInt(body, 0);
+        varInt(body, protocol);
+        byte[] address = host.getBytes(StandardCharsets.UTF_8);
+        varInt(body, address.length);
+        body.writeBytes(address);
+        body.write(0x63);
+        body.write(0xdd);
+        varInt(body, nextState);
+        return frame(body.toByteArray());
+    }
+
+    private static byte[] loginStart() {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        varInt(body, 0);
+        byte[] name = "Steve".getBytes(StandardCharsets.UTF_8);
+        varInt(body, name.length);
+        body.writeBytes(name);
+        body.writeBytes(new byte[16]);
+        return frame(body.toByteArray());
+    }
+
+    private static byte[] response(int messageId, byte[] payload) {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        varInt(body, 2);
+        varInt(body, messageId);
+        body.write(payload == null ? 0 : 1);
+        if (payload != null) {
+            body.writeBytes(payload);
+        }
+        return frame(body.toByteArray());
+    }
+
+    private static byte[] concat(byte[]... parts) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (byte[] part : parts) {
+            out.writeBytes(part);
+        }
+        return out.toByteArray();
+    }
+
+    private void send(byte[] bytes) {
+        channel.writeInbound(Unpooled.wrappedBuffer(bytes));
+    }
+
+    private static int readVarInt(ByteBuf buffer) {
+        int value = 0;
+        for (int i = 0; i < 5; i++) {
+            byte current = buffer.readByte();
+            value |= (current & 0x7f) << (7 * i);
+            if ((current & 0x80) == 0) {
+                return value;
+            }
+        }
+        throw new IllegalStateException("varint too long");
+    }
+
+    /** Parses one Login Plugin Request the interceptor wrote. */
+    private Request readRequest() {
+        ByteBuf frame = channel.readOutbound();
+        assertNotNull(frame, "expected a request");
+        try {
+            int length = readVarInt(frame);
+            assertEquals(length, frame.readableBytes());
+            assertEquals(0x04, readVarInt(frame));
+            int messageId = readVarInt(frame);
+            byte[] name = new byte[readVarInt(frame)];
+            frame.readBytes(name);
+            byte[] payload = new byte[frame.readableBytes()];
+            frame.readBytes(payload);
+            return new Request(messageId, new String(name, StandardCharsets.UTF_8), payload);
+        } finally {
+            frame.release();
+        }
+    }
+
+    /** Parses the Login Disconnect packet the interceptor wrote and returns its JSON. */
+    private String readDisconnect() {
+        ByteBuf frame = channel.readOutbound();
+        assertNotNull(frame, "expected a disconnect");
+        try {
+            assertEquals(frame.readableBytes() - 1, readVarInt(frame));
+            assertEquals(0x00, readVarInt(frame));
+            byte[] json = new byte[readVarInt(frame)];
+            frame.readBytes(json);
+            return new String(json, StandardCharsets.UTF_8);
+        } finally {
+            frame.release();
+        }
+    }
+
+    private boolean layerInstalled() {
+        return channel.pipeline().get(RecordLayer.DECODER_NAME) != null
+                && channel.pipeline().get(RecordLayer.ENCODER_NAME) != null;
+    }
+
+    private boolean interceptorPresent() {
+        return channel.pipeline().get(LoginInterceptor.class) != null;
+    }
+
+    private byte[] answer(Request request) throws HandshakeException {
+        return switch (request.identifier()) {
+            case LoginTransport.HELLO -> client.onHello(request.payload());
+            case LoginTransport.HANDSHAKE -> client.onServerHandshake(request.payload());
+            default -> throw new AssertionError(request.identifier());
+        };
+    }
+
+    // --- connections that are not logins ----------------------------------------------------------------------
+
+    @Test
+    void passesStatusConnectionsThroughUntouched() {
+        open(true);
+        byte[] bytes = concat(handshake(CURRENT_PROTOCOL, "example.org", 1), frame(new byte[] {0}));
+        send(bytes);
+        assertArrayEquals(bytes, sink.bytes.toByteArray());
+        assertFalse(interceptorPresent());
+        assertNull(channel.readOutbound());
+        assertTrue(channel.isOpen());
+    }
+
+    /** Server list pingers (mc-monitor, mcstatus and others) send protocol -1; a required server must still answer. */
+    @Test
+    void passesStatusConnectionsWithANegativeProtocolThrough() {
+        open(true);
+        byte[] bytes = concat(handshake(-1, "example.org", 1), frame(new byte[] {0}));
+        send(bytes);
+        assertArrayEquals(bytes, sink.bytes.toByteArray());
+        assertFalse(interceptorPresent());
+        assertTrue(channel.isOpen());
+    }
+
+    @Test
+    void passesLoginsWithANegativeProtocolThroughWhenOptional() {
+        open(false);
+        byte[] bytes = concat(handshake(-1, "example.org", 2), loginStart());
+        send(bytes);
+        assertArrayEquals(bytes, sink.bytes.toByteArray());
+        assertFalse(interceptorPresent());
+    }
+
+    @Test
+    void passesLegacyPingsThrough() {
+        open(true);
+        byte[] bytes = {(byte) 0xFE, 0x01, (byte) 0xFA};
+        send(bytes);
+        assertArrayEquals(bytes, sink.bytes.toByteArray());
+        assertFalse(interceptorPresent());
+    }
+
+    @Test
+    void passesLoginsOfClientsTooOldToEncryptThrough() {
+        open(false);
+        byte[] bytes = concat(handshake(340, "example.org", 2), loginStart());
+        send(bytes);
+        assertArrayEquals(bytes, sink.bytes.toByteArray());
+        assertFalse(interceptorPresent());
+        assertNull(channel.readOutbound());
+    }
+
+    @Test
+    void refusesLoginsOfClientsTooOldToEncryptWhenRequired() {
+        open(true);
+        send(handshake(340, "example.org", 2));
+        assertTrue(readDisconnect().contains(LoginNegotiation.REQUIRED_MESSAGE));
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+        assertEquals(0, sink.bytes.size());
+        assertFalse(channel.isOpen());
+    }
+
+    // --- the negotiation ---------------------------------------------------------------------------------------
+
+    @Test
+    void upgradesAClientThatSupportsEncryptionAndReleasesTheHeldPackets() throws Exception {
+        open(false);
+        byte[] handshake = handshake(CURRENT_PROTOCOL, "example.org", 2);
+        byte[] login = loginStart();
+        send(handshake);
+        assertEquals(0, sink.bytes.size(), "the server must not see the handshake while negotiating");
+        send(login);
+        assertEquals(0, sink.bytes.size());
+
+        Request hello = readRequest();
+        assertEquals(LoginTransport.HELLO, hello.identifier());
+        send(response(hello.messageId(), answer(hello)));
+        Request handshakeQuery = readRequest();
+        assertEquals(LoginTransport.HANDSHAKE, handshakeQuery.identifier());
+        assertTrue(handshakeQuery.messageId() != hello.messageId());
+        send(response(handshakeQuery.messageId(), answer(handshakeQuery)));
+
+        assertEquals(List.of(Outcome.UPGRADED), outcomes);
+        assertTrue(layerInstalled());
+        assertFalse(interceptorPresent());
+        assertArrayEquals(concat(handshake, login), sink.bytes.toByteArray());
+        assertTrue(channel.isOpen());
+    }
+
+    @Test
+    void acceptsTransferLogins() throws Exception {
+        open(false);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 3), loginStart()));
+        assertEquals(LoginTransport.HELLO, readRequest().identifier());
+    }
+
+    @Test
+    void worksWhenTheClientSendsOneByteAtATime() throws Exception {
+        open(false);
+        for (byte b : concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart())) {
+            send(new byte[] {b});
+        }
+        Request hello = readRequest();
+        byte[] reply = response(hello.messageId(), answer(hello));
+        for (byte b : reply) {
+            send(new byte[] {b});
+        }
+        Request handshakeQuery = readRequest();
+        send(response(handshakeQuery.messageId(), answer(handshakeQuery)));
+        assertEquals(List.of(Outcome.UPGRADED), outcomes);
+    }
+
+    @Test
+    void continuesAsVanillaWhenTheClientDoesNotUnderstand() {
+        open(false);
+        byte[] bytes = concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart());
+        send(bytes);
+        Request hello = readRequest();
+        send(response(hello.messageId(), null));
+        assertEquals(List.of(Outcome.VANILLA), outcomes);
+        assertArrayEquals(bytes, sink.bytes.toByteArray());
+        assertFalse(layerInstalled());
+        assertFalse(interceptorPresent());
+        assertTrue(channel.isOpen());
+    }
+
+    @Test
+    void refusesClientsWithoutSupportWhenRequired() {
+        open(true);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        Request hello = readRequest();
+        send(response(hello.messageId(), null));
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+        assertTrue(readDisconnect().contains(LoginNegotiation.REQUIRED_MESSAGE));
+        assertEquals(0, sink.bytes.size(), "a refused client must never reach the server");
+        assertFalse(channel.isOpen());
+    }
+
+    @Test
+    void refusesAResponseFollowedByMoreData() throws Exception {
+        open(false);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        Request hello = readRequest();
+        send(concat(response(hello.messageId(), answer(hello)), new byte[] {0x01, 0x02}));
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+        assertEquals(0, sink.bytes.size());
+        assertFalse(channel.isOpen());
+    }
+
+    @Test
+    void refusesPlaintextSmuggledBehindTheFinalResponse() throws Exception {
+        open(false);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        Request hello = readRequest();
+        send(response(hello.messageId(), answer(hello)));
+        Request handshakeQuery = readRequest();
+        send(concat(response(handshakeQuery.messageId(), answer(handshakeQuery)), loginStart()));
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+        assertFalse(layerInstalled());
+        assertEquals(0, sink.bytes.size());
+        assertFalse(channel.isOpen());
+    }
+
+    @Test
+    void refusesAResponseWithTheWrongMessageId() throws Exception {
+        open(false);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        Request hello = readRequest();
+        send(response(hello.messageId() + 7, answer(hello)));
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+        assertFalse(channel.isOpen());
+    }
+
+    @Test
+    void refusesAnyOtherPacketDuringTheNegotiation() {
+        open(false);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        readRequest();
+        send(frame(new byte[] {0x01, 0x00}));
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+        assertEquals(0, sink.bytes.size());
+        assertFalse(channel.isOpen());
+    }
+
+    @Test
+    void refusesAClientThatNeverAnswers() {
+        open(false);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        readRequest();
+        channel.advanceTimeBy(LoginInterceptor.TIMEOUT_SECONDS + 1, TimeUnit.SECONDS);
+        channel.runScheduledPendingTasks();
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+        assertEquals(0, sink.bytes.size());
+        assertFalse(channel.isOpen());
+    }
+
+    @Test
+    void refusesDataAfterLoginStart() {
+        open(false);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart(), new byte[] {0x01, 0x00}));
+        // Not a login we understand: the server decides when encryption is not required.
+        assertEquals(0, outcomes.stream().filter(o -> o == Outcome.UPGRADED).count());
+        assertFalse(layerInstalled());
+    }
+
+    // --- bytes the parser does not understand ------------------------------------------------------------------
+
+    @Test
+    void passesUnrecognisedBytesToTheServerWhenEncryptionIsOptional() {
+        open(false);
+        byte[] garbage = {0x03, 0x7f, 0x7f, 0x7f};
+        send(garbage);
+        assertArrayEquals(garbage, sink.bytes.toByteArray());
+        assertFalse(interceptorPresent());
+        assertTrue(channel.isOpen());
+    }
+
+    @Test
+    void dropsUnrecognisedBytesWhenEncryptionIsRequired() {
+        open(true);
+        send(new byte[] {0x03, 0x7f, 0x7f, 0x7f});
+        assertEquals(0, sink.bytes.size());
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+        assertFalse(channel.isOpen());
+    }
+
+    @Test
+    void treatsAnOversizedFirstFrameAsUnrecognised() {
+        open(true);
+        send(new byte[] {(byte) 0xff, (byte) 0xff, 0x7f});
+        assertEquals(0, sink.bytes.size());
+        assertFalse(channel.isOpen());
+    }
+
+    @Test
+    void treatsAHandshakeWithTrailingBytesAsUnrecognised() {
+        open(true);
+        byte[] handshake = handshake(CURRENT_PROTOCOL, "example.org", 2);
+        byte[] padded = Arrays.copyOf(handshake, handshake.length + 1);
+        padded[0] = (byte) (padded[0] + 1);
+        send(padded);
+        assertEquals(0, sink.bytes.size());
+        assertFalse(channel.isOpen());
+    }
+
+    @Test
+    void refusesALoginWhoseSecondPacketIsNotLoginStart() {
+        open(true);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), frame(new byte[] {0x05, 0x00})));
+        assertEquals(0, sink.bytes.size());
+        assertFalse(channel.isOpen());
+    }
+
+    // --- failures of the negotiation itself ---------------------------------------------------------------------
+
+    @Test
+    void refusesWhenTheNegotiatorCannotBeCreatedAndEncryptionIsRequired() {
+        sink = new Sink();
+        channel = new EmbeddedChannel(new LoginInterceptor(() -> {
+            throw new IllegalStateException("no keys");
+        }, true, (outcome, detail) -> outcomes.add(outcome)), sink);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+        assertEquals(0, sink.bytes.size());
+        assertFalse(channel.isOpen());
+    }
+
+    @Test
+    void letsVanillaThroughWhenTheNegotiatorCannotBeCreatedAndEncryptionIsOptional() {
+        sink = new Sink();
+        channel = new EmbeddedChannel(new LoginInterceptor(() -> {
+            throw new IllegalStateException("no keys");
+        }, false, (outcome, detail) -> outcomes.add(outcome)), sink);
+        byte[] bytes = concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart());
+        send(bytes);
+        assertEquals(List.of(Outcome.VANILLA), outcomes);
+        assertArrayEquals(bytes, sink.bytes.toByteArray());
+    }
+
+    @Test
+    void releasesBuffersWhenTheChannelClosesMidNegotiation() {
+        open(false);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        channel.close();
+        assertEquals(0, sink.bytes.size());
+    }
+}

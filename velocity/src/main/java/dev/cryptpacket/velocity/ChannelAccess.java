@@ -1,6 +1,7 @@
 package dev.cryptpacket.velocity;
 
 import com.velocitypowered.api.proxy.LoginPhaseConnection;
+import dev.cryptpacket.server.ChannelUnavailableException;
 import io.netty.channel.Channel;
 import java.lang.reflect.Method;
 

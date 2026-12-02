@@ -1,4 +1,4 @@
-package dev.cryptpacket.velocity;
+package dev.cryptpacket.server;
 
 import io.netty.channel.Channel;
 import java.util.function.Consumer;
