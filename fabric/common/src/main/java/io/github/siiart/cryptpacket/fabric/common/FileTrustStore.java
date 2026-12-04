@@ -72,10 +72,18 @@ public final class FileTrustStore implements TrustStore {
     }
 
     @Override
+    public boolean trustsKey(String serverId, String fingerprint) {
+        requireReadable();
+        return load(file).getOrDefault(serverId, Map.of()).containsValue(fingerprint);
+    }
+
+    @Override
     public void replace(String serverId, String suiteId, String fingerprint) {
         requireReadable();
         update(servers -> {
-            servers.computeIfAbsent(serverId, id -> new TreeMap<>()).put(suiteId, fingerprint);
+            Map<String, String> suites = new TreeMap<>();
+            suites.put(suiteId, fingerprint);
+            servers.put(serverId, suites);
             return true;
         });
     }

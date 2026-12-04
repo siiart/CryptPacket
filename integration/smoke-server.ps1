@@ -80,7 +80,7 @@ try {
         Select-Object -First 1).FullName $harness
     Copy-Item (Join-Path $root "bukkit\build\libs\cryptpacket-bukkit-0.1.0.jar") (Join-Path $work "plugins")
     Write-Utf8 (Join-Path $work "plugins\CryptPacket\config.yml") (
-        "suites:`n  - noise-nx-25519-chachapoly-sha256`n  - noise-nx-25519-aesgcm-sha256`nrequire-encryption: " +
+        "suites:`n  - noise-nxhfs-25519+mlkem768-chachapoly-sha256`n  - noise-nx-25519-chachapoly-sha256`n  - noise-nx-25519-aesgcm-sha256`nrequire-encryption: " +
         (Get-Flag $BackendRequires) + "`n")
 
     $ErrorActionPreference = "Continue"

@@ -25,7 +25,8 @@ public record ClientConfig(List<String> suites, boolean trustOnFirstUse) {
     }
 
     public static ClientConfig defaults() {
-        return new ClientConfig(List.of(NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.AES_GCM_ID), true);
+        return new ClientConfig(List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.HYBRID_AES_GCM_ID,
+                NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.AES_GCM_ID), true);
     }
 
     public static ClientConfig load(Path file) throws IOException {

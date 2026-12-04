@@ -237,6 +237,11 @@ class NegotiationTest {
             }
 
             @Override
+            public boolean trustsKey(String serverId, String fingerprint) {
+                return false;
+            }
+
+            @Override
             public void replace(String serverId, String suiteId, String fingerprint) {
             }
 
@@ -305,6 +310,63 @@ class NegotiationTest {
 
         trust.replace(SERVER_ID, SUITE_B, e.keyChange().presentedFingerprint());
         run(server(List.of(SUITE_B), other), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h);
+    }
+
+    @Test
+    void acceptsANewSuiteThatPresentsTheKeyAlreadyTrusted() throws HandshakeException {
+        InMemoryTrustStore trust = new InMemoryTrustStore();
+        run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h);
+
+        run(server(List.of(SUITE_B), identity), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h);
+
+        assertEquals(trust.pinned(SERVER_ID, SUITE_A), trust.pinned(SERVER_ID, SUITE_B));
+    }
+
+    @Test
+    void aPreRegisteredFingerprintCoversOtherSuitesWithoutTrustOnFirstUse() throws HandshakeException {
+        InMemoryTrustStore trust = new InMemoryTrustStore();
+        trust.pinIfAbsent(SERVER_ID, SUITE_A, Fingerprint.of(identity.publicKey()));
+
+        run(server(List.of(SUITE_B), identity), client(List.of(SUITE_B), false, trust), h -> h);
+    }
+
+    @Test
+    void aKeyTrustedForOneServerIsNotTrustedForAnother() {
+        InMemoryTrustStore trust = new InMemoryTrustStore();
+        trust.pinIfAbsent("other.example.com:25565", SUITE_A, Fingerprint.of(identity.publicKey()));
+
+        HandshakeException e = assertThrows(HandshakeException.class,
+                () -> run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A), false, trust), h -> h));
+        assertEquals(Reason.UNTRUSTED_KEY, e.reason());
+    }
+
+    @Test
+    void anApprovedKeyChangeRevokesTheOldKeyForEverySuite() throws HandshakeException {
+        InMemoryTrustStore trust = new InMemoryTrustStore();
+        run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h);
+        run(server(List.of(SUITE_B), identity), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h);
+        StaticKey rotated = new NoiseNxSuite().generateIdentity();
+
+        trust.replace(SERVER_ID, SUITE_A, Fingerprint.of(rotated.publicKey()));
+
+        HandshakeException e = assertThrows(HandshakeException.class,
+                () -> run(server(List.of(SUITE_B), identity), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h));
+        assertEquals(Reason.UNPINNED_SUITE, e.reason());
+    }
+
+    @Test
+    void negotiatesEveryDefaultSuiteUnderOnePinnedKey() throws HandshakeException {
+        InMemoryTrustStore trust = new InMemoryTrustStore();
+        SuiteRegistry all = SuiteRegistry.defaults();
+        for (String suite : ClientPolicy.defaults().acceptedSuites()) {
+            ServerNegotiator server = new ServerNegotiator(all, List.of(suite), s -> identity);
+            ClientNegotiator client = new ClientNegotiator(all, ClientPolicy.defaults(), trust, SERVER_ID);
+            RecordCipher[] ciphers = run(server, client, h -> h);
+
+            byte[] message = suite.getBytes(StandardCharsets.US_ASCII);
+            assertEquals(suite, client.suite());
+            assertArrayEquals(message, ciphers[1].open(ciphers[0].seal(message)));
+        }
     }
 
     @Test

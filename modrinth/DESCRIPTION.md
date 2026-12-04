@@ -2,8 +2,8 @@
 
 Authenticated encryption between Minecraft Java clients and a server or proxy.
 
-It is made to be stronger than Java Edition's built-in encryption, which exchanges its key with RSA-1024 and cannot detect tampering.
-CryptPacket negotiates a handshake while the player logs in, then seals every packet in an authenticated record.
+CryptPacket exchanges keys at login, by default with a post-quantum X25519+ML-KEM-768 hybrid, then encrypts and authenticates every packet.
+It is meant to be stronger than Java Edition's own encryption, which relies on RSA-1024 and cannot detect tampering.
 
 Players without the mod can still join, unless the server turns on `require-encryption`.
 
@@ -36,6 +36,7 @@ Pins are stored in `config/cryptpacket/trust.json`.
 ```yaml
 # Suites offered to clients, in order of preference.
 suites:
+  - noise-nxhfs-25519+mlkem768-chachapoly-sha256  # post-quantum hybrid
   - noise-nx-25519-chachapoly-sha256
 
 # Disconnect clients that do not support CryptPacket.
@@ -49,8 +50,9 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 ## How it works
 
 - The handshake is [Noise NX](https://noiseprotocol.org/) with X25519 and SHA-256. Records are sealed with ChaCha20-Poly1305 or AES-256-GCM.
+- With the hybrid, traffic recorded today stays secret as long as either X25519 or ML-KEM-768 holds.
 - It runs in the login phase, with login plugin messages (`cryptpacket:hello`, `cryptpacket:handshake`). The server software itself never sees it; once it is done, every packet is sealed in a record.
-- The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint.
+- The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one key for all suites, so adding a suite does not ask players to approve anything.
 - A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
 - A pinned server that stops encrypting is refused by the client, so downgrading is not silent.
 - Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
@@ -59,6 +61,8 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 
 - Closing a connection is not authenticated. Someone on the path can end a connection early, as they always could with a TCP reset. They cannot alter, reorder or inject data.
 - Each packet is its own record (2 bytes length + 16 bytes tag), which costs a little bandwidth and CPU.
+- The post-quantum part covers secrecy only. The server still proves its identity with X25519, which a large quantum computer could forge.
+- The hybrid handshake follows a Noise extension that is not final (KEM-based hybrid forward secrecy, revision 1) and publishes no test vectors.
 - Encryption protects data in transit. It does not replace Mojang authentication or a firewall.
 
 ## Links

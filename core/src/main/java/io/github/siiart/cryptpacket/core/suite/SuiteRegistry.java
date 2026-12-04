@@ -22,7 +22,7 @@ public final class SuiteRegistry {
     }
 
     public static SuiteRegistry defaults() {
-        return of(new NoiseNxSuite(), NoiseNxSuite.aesGcm());
+        return of(NoiseNxSuite.hybrid(), NoiseNxSuite.hybridAesGcm(), new NoiseNxSuite(), NoiseNxSuite.aesGcm());
     }
 
     public Optional<HandshakeSuite> find(String id) {

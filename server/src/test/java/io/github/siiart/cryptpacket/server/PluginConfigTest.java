@@ -14,7 +14,7 @@ class PluginConfigTest {
     @Test
     void usesTheDefaultSuiteAndOptionalEncryptionWhenNothingIsSet() throws Exception {
         PluginConfig config = PluginConfig.of(null, null);
-        assertEquals(List.of(NoiseNxSuite.DEFAULT_ID), config.suites());
+        assertEquals(List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID), config.suites());
         assertFalse(config.requireEncryption());
     }
 

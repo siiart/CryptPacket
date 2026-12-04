@@ -1,5 +1,6 @@
 # Suites offered to clients, in order of preference.
 suites:
+  - noise-nxhfs-25519+mlkem768-chachapoly-sha256
   - noise-nx-25519-chachapoly-sha256
 
 # Disconnect clients that do not support CryptPacket.

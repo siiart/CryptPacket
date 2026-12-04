@@ -2,8 +2,8 @@
 
 Authenticated encryption between Minecraft Java clients and a server or proxy.
 
-It is made to be stronger than Java Edition's built-in encryption, which exchanges its key with RSA-1024 and cannot detect tampering.
-CryptPacket negotiates a handshake while the player logs in, then seals every packet in an authenticated record.
+CryptPacket exchanges keys at login, by default with a post-quantum X25519+ML-KEM-768 hybrid, then encrypts and authenticates every packet.
+It is meant to be stronger than Java Edition's own encryption, which relies on RSA-1024 and cannot detect tampering.
 
 Players without the mod can still join, unless the server turns on `require-encryption`.
 
@@ -36,6 +36,7 @@ Pins are stored in `config/cryptpacket/trust.json`.
 ```yaml
 # Suites offered to clients, in order of preference.
 suites:
+  - noise-nxhfs-25519+mlkem768-chachapoly-sha256  # post-quantum hybrid
   - noise-nx-25519-chachapoly-sha256
 
 # Disconnect clients that do not support CryptPacket.
@@ -49,8 +50,9 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 ## How it works
 
 - The handshake is [Noise NX](https://noiseprotocol.org/) with X25519 and SHA-256. Records are sealed with ChaCha20-Poly1305 or AES-256-GCM.
+- With the hybrid, traffic recorded today stays secret as long as either X25519 or ML-KEM-768 holds.
 - It runs in the login phase, with login plugin messages (`cryptpacket:hello`, `cryptpacket:handshake`). The server software itself never sees it; once it is done, every packet is sealed in a record.
-- The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint.
+- The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one key for all suites, so adding a suite does not ask players to approve anything.
 - A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
 - A pinned server that stops encrypting is refused by the client, so downgrading is not silent.
 - Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
@@ -59,6 +61,8 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 
 - Closing a connection is not authenticated. Someone on the path can end a connection early, as they always could with a TCP reset. They cannot alter, reorder or inject data.
 - Each packet is its own record (2 bytes length + 16 bytes tag), which costs a little bandwidth and CPU.
+- The post-quantum part covers secrecy only. The server still proves its identity with X25519, which a large quantum computer could forge.
+- The hybrid handshake follows a Noise extension that is not final (KEM-based hybrid forward secrecy, revision 1) and publishes no test vectors.
 - Encryption protects data in transit. It does not replace Mojang authentication or a firewall.
 
 ---
@@ -87,7 +91,18 @@ The jar in `fabric/mc-1.21/build/devlibs/` is a development jar and must not be 
 
 The config file is created with its defaults on first start. Restart after editing it.
 
-**Suites**: `noise-nx-25519-chachapoly-sha256` (ChaCha20-Poly1305, the default) and `noise-nx-25519-aesgcm-sha256` (AES-256-GCM). Both use Noise NX with X25519 and SHA-256, so they differ only in the cipher. Clients accept both by default. Each suite has its own server key and fingerprint, and clients pin them per suite. When you change `suites`, clients that pinned only the old suite are asked to trust the new one (see [Fabric client](#fabric-client)).
+**Suites**, all based on Noise NX with X25519 and SHA-256:
+
+| Suite id | Key exchange | Cipher |
+| --- | --- | --- |
+| `noise-nxhfs-25519+mlkem768-chachapoly-sha256` | X25519 + ML-KEM-768 | ChaCha20-Poly1305 |
+| `noise-nxhfs-25519+mlkem768-aesgcm-sha256` | X25519 + ML-KEM-768 | AES-256-GCM |
+| `noise-nx-25519-chachapoly-sha256` | X25519 | ChaCha20-Poly1305 |
+| `noise-nx-25519-aesgcm-sha256` | X25519 | AES-256-GCM |
+
+A new config offers the hybrid ChaCha20-Poly1305 suite first and the classical one second. Clients accept all four and take the first one the server offers. A config file that already exists is not changed. The hybrid suites are Noise `NXhfs`: the extension's `e1` and `ekem1` tokens carry an ML-KEM-768 public key and ciphertext, which adds about 1.2 KB to each direction of the login. ML-KEM comes from Bouncy Castle (bundled), because Java 21 has none.
+
+All suites use the same server key (`keys/x25519.key`) and so the same fingerprint. A client that pinned it accepts another suite without asking.
 
 **`require-encryption`**: when `true`, clients without CryptPacket support are disconnected and told why ("This server requires CryptPacket encryption...").
 
@@ -97,7 +112,7 @@ The config file is created with its defaults on first start. Restart after editi
 
 ```toml
 # Suites offered to clients, in order of preference.
-suites = ["noise-nx-25519-chachapoly-sha256"]
+suites = ["noise-nxhfs-25519+mlkem768-chachapoly-sha256", "noise-nx-25519-chachapoly-sha256"]
 
 # Disconnect clients that do not support CryptPacket.
 require-encryption = false
@@ -129,7 +144,7 @@ Client-side only. Pick the jar that matches the client's Minecraft version (see 
 
 **Pinning**: compare the fingerprint pinned on the first connection with the one the server operator published. Pins are keyed by the address typed in the server list (`host:port`, lower case, default port 25565), so the same server under another name is a separate pin. A connection without a server-list entry uses the host name it was opened with. Several clients may share one config directory: every change re-reads `trust.json` under a lock (`trust.json.lock`), so pins made by another client are kept.
 
-**Changed key**: the "Trust the new key..." button stays available for 10 minutes after the refusal. After you accept, the same button reconnects with the server-list entry that was refused (it is disabled when the connection had no entry; use the server list then). The same button appears when a pinned server starts using a suite you have no pin for (for example after the operator changed `suites`); the dialog then shows no pinned key for that suite.
+**Changed key**: the "Trust the new key..." button stays available for 10 minutes after the refusal. After you accept, the same button reconnects with the server-list entry that was refused (it is disabled when the connection had no entry; use the server list then). The same button appears when a pinned server uses a suite you have no pin for and presents a different key; the dialog then shows no pinned key for that suite. Approving a key drops the server's other pins, so the replaced key is not accepted under any suite.
 
 **Unreadable files**: if `trust.json` or `cryptpacket.json` cannot be read, connections are refused until the file is fixed. The files are never overwritten or treated as empty. Connections to this machine (singleplayer and loopback addresses such as `localhost`) are still allowed, without encryption; LAN addresses are refused like any other server.
 
@@ -138,10 +153,10 @@ Client-side only. Pick the jar that matches the client's Minecraft version (see 
 **Options**: `config/cryptpacket.json` is optional (these are the defaults):
 
 ```json
-{"trustOnFirstUse": true, "suites": ["noise-nx-25519-chachapoly-sha256", "noise-nx-25519-aesgcm-sha256"]}
+{"trustOnFirstUse": true, "suites": ["noise-nxhfs-25519+mlkem768-chachapoly-sha256", "noise-nxhfs-25519+mlkem768-aesgcm-sha256", "noise-nx-25519-chachapoly-sha256", "noise-nx-25519-aesgcm-sha256"]}
 ```
 
-With `trustOnFirstUse` set to `false`, unknown servers are not pinned automatically; add the fingerprint to `trust.json` yourself before connecting:
+With `trustOnFirstUse` set to `false`, unknown servers are not pinned automatically; add the fingerprint to `trust.json` yourself before connecting (one suite is enough, the same key is then accepted for the others):
 
 ```json
 {"version": 1, "servers": {"play.example.com:25565": {"noise-nx-25519-chachapoly-sha256": "SHA256:..."}}}
@@ -157,37 +172,32 @@ On one core with Java 21, sealing and opening 1 KiB records runs at about 300 MB
 
 All of these ran on a real client against the Docker stack with a fake session server.
 
-Full check (the 13 checks of `integration/verify-fabric.ps1`):
+Run with the current suites:
 
-- The `+1.21` jar on Minecraft 1.21.4, 1.21.8 and 1.21.11, in a production-like runtime: the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar). The 1.21.4 run used Velocity 3.4.0, the others Velocity 4.3.1.
-- The `+26` jar on Minecraft 26.1 and 26.3, on development clients.
+- Full check (the 16 checks of `integration/verify-fabric.ps1`): the `+1.21` jar on Minecraft 1.21.8 in a production-like runtime, that is the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar). It includes that the hybrid suite is negotiated by default, and that a client which pinned a server's classical suite accepts the hybrid one without asking.
+- Short check (`integration/smoke-fabric.ps1`: the client starts, negotiates the hybrid suite and joins the world through the proxy), production-like runtime: the `+26` jar on 26.1 and 26.3.
 
-Short check (`integration/smoke-fabric.ps1`: the client starts, negotiates encryption and joins the world through the proxy), production-like runtime:
+Run with builds from before the hybrid suites, and not repeated since:
 
-- The `+1.21` jar on every release from 1.21 through 1.21.10 (1.21, 1.21.1 to 1.21.7, 1.21.9 and 1.21.10), which together with the full checks covers 1.21 through 1.21.11.
-- The `+26` jar on 26.1, 26.1.1, 26.1.2 and 26.2 (one jar compiled against 26.1).
-
-The 26.3 production-like client crashed at startup on the test machine in about half of the launches, with and without CryptPacket (native access violations), so that mode could not be run to completion in one go; every scenario that did start passed.
-
-A client without any mod (Fabric Loader only) joins a proxy that has the plugin installed: checked on 1.21.8 (`smoke-fabric.ps1 -Mode vanilla`).
-
-Approving a changed key, approving a suite change and the automatic reconnect were clicked through by hand on 26.3 (the suite change with AES-GCM), and on 1.21.11 for the key change; cancelling the countdown by leaving the screen on 26.3 only.
+- Full check (13 checks at the time) of the `+1.21` jar on 1.21.4 (Velocity 3.4.0) and 1.21.11 (Velocity 4.3.1), production-like runtime, and of the `+26` jar on 26.1 and 26.3, on development clients. The 26.3 production-like client crashed at startup on the test machine in about half of the launches, with and without CryptPacket (native access violations), so the full check could not be run to completion in that mode; every scenario that did start passed.
+- Short check of the `+1.21` jar on every release from 1.21 through 1.21.10 (1.21, 1.21.1 to 1.21.7, 1.21.9 and 1.21.10), which together with the full checks covers 1.21 through 1.21.11, and of the `+26` jar on 26.1.1, 26.1.2 and 26.2 (one jar compiled against 26.1).
+- A client without any mod (Fabric Loader only) joins a proxy that has the plugin installed: checked on 1.21.8 (`smoke-fabric.ps1 -Mode vanilla`).
+- Approving a changed key and the automatic reconnect were clicked through by hand on 26.3 and 1.21.11, and cancelling the countdown by leaving the screen on 26.3.
 
 ### Server plugins
 
-`integration/verify-server.ps1` (12 checks, `require-encryption` off and on) passed on Minecraft 1.21.8 with a protocol 772 headless client:
+Run on Minecraft 1.21.8 with the current suites:
 
-- Paper 1.21.8, Spigot 1.21.8 and Folia 1.21.8 with the Bukkit plugin.
-- BungeeCord (the build current at the time, API 26.1) with the BungeeCord plugin, forwarding to a vanilla server.
-
-On a real client (1.21.8, offline mode): the `+1.21` jar joined Paper directly and through BungeeCord with `record_layer=true`, and a client without any mod joined Paper. Paper in online mode (fake session server) negotiated CryptPacket first and Mojang's own encryption on top of it. BungeeCord in front of a Paper backend, both with the plugin and `require-encryption: false`, let both an encrypted and a vanilla client in.
-
-Also checked:
-
-- Purpur 1.21.8 passed the same 12 checks.
-- Folia 1.21.8 with a real client (`integration/smoke-server.ps1 -ServerType FOLIA`): the `+1.21` jar encrypted and joined, a client without any mod joined, `/cryptpacket info` answered, and the plugin disabled at shutdown; the server log had no plugin warnings, errors or stack traces. (Folia logs `No key layers in MapLike[{}]` while it creates the flat test world, with or without the plugin.)
+- `integration/verify-server.ps1` (14 checks with a protocol 772 headless client, `require-encryption` off and on): Paper and Folia with the Bukkit plugin, and BungeeCord with the BungeeCord plugin, forwarding to a vanilla server. The hybrid suite was negotiated.
 - BungeeCord in online mode (`verify-server.ps1 -Target bungee -Online`, 15 checks): BungeeCord authenticated the players against a fake session server that answers to `sessionserver.mojang.com` inside the Docker network, with CryptPacket negotiated first and Mojang's encryption on top.
-- Velocity in front of Paper with the plugin on both (`smoke-server.ps1 -Proxy velocity`): a real client with the mod and one without it joined. With `require-encryption: true` on the backend nobody gets in, as the [warning above](#paper-spigot-bukkit-folia) says: the backend logs `rejected: client does not support encryption` for the proxy's connection.
+- Velocity in front of Paper with the plugin on both (`smoke-server.ps1 -Proxy velocity`): a real client with the mod and one without it joined.
+
+Run with a build from before the hybrid suites, and not repeated since:
+
+- `verify-server.ps1` on Spigot 1.21.8 and Purpur 1.21.8.
+- On a real client (1.21.8, offline mode), the `+1.21` jar joined Paper directly and through BungeeCord with `record_layer=true`, and a client without any mod joined Paper. Paper in online mode (fake session server) negotiated CryptPacket first and Mojang's own encryption on top of it. BungeeCord in front of a Paper backend, both with the plugin and `require-encryption: false`, let both an encrypted and a vanilla client in.
+- Folia 1.21.8 with a real client (`integration/smoke-server.ps1 -ServerType FOLIA`): the `+1.21` jar encrypted and joined, a client without any mod joined, `/cryptpacket info` answered, and the plugin disabled at shutdown; the server log had no plugin warnings, errors or stack traces. (Folia logs `No key layers in MapLike[{}]` while it creates the flat test world, with or without the plugin.)
+- With `require-encryption: true` on a backend behind Velocity nobody gets in, as the [warning above](#paper-spigot-bukkit-folia) says: the backend logs `rejected: client does not support encryption` for the proxy's connection.
 - The failure path (`verify-server.ps1 -HookFailure`, started with `-Dcryptpacket.simulateHookFailure=true`, which makes the hook fail on purpose): with `require-encryption: false` logins continue unencrypted, with `true` every login is refused with a message, on Paper and on BungeeCord. The server list ping keeps working.
 - Reloading (`verify-server.ps1 -Target paper -Reload`, Paper's `/bukkit:reload confirm`): the plugin was disabled and enabled again, and encrypted, vanilla and injected connections behaved as before.
 
@@ -201,9 +211,9 @@ Also checked:
 
 ## Testing
 
-- `gradle build` runs the unit tests of every module.
+- `gradle build` runs the unit tests of every module. For the core module it also repeats them against the jar with the relocated Bouncy Castle (`:core:shadedTest`), and checks ML-KEM-768 in both directions against the JDK's own implementation on Java 25 (`:core:testJdk25`).
 - `integration/verify-velocity.ps1` runs the Velocity plugin against real proxies and backends in Docker (requires Docker Desktop).
-- `integration/verify-server.ps1 -Target paper|bungee` runs the Bukkit or the BungeeCord plugin against a real server in Docker with the headless test client (12 checks: upgrade, vanilla fallback, refused plaintext injection, clients older than 1.13, server list ping, with `require-encryption` off and on). `-ServerType` picks another Bukkit server (`SPIGOT`, `FOLIA`, `PURPUR`, ...), `-McVersion` and `-Protocol` the version. The servers run in offline mode unless `-Online` (BungeeCord) is given. Instead of the 12 checks, `-HookFailure`, `-Reload` (Paper) and `-Online` (BungeeCord) run the scenarios described above.
+- `integration/verify-server.ps1 -Target paper|bungee` runs the Bukkit or the BungeeCord plugin against a real server in Docker with the headless test client (14 checks: upgrade, the hybrid suite, vanilla fallback, refused plaintext injection, clients older than 1.13, server list ping, with `require-encryption` off and on). `-ServerType` picks another Bukkit server (`SPIGOT`, `FOLIA`, `PURPUR`, ...), `-McVersion` and `-Protocol` the version. The servers run in offline mode unless `-Online` (BungeeCord) is given. Instead of those checks, `-HookFailure`, `-Reload` (Paper) and `-Online` (BungeeCord) run the scenarios described above.
 - `integration/smoke-server.ps1` is the same with a real Fabric client (1.21.x) against a Bukkit-family server (`-ServerType`), optionally behind Velocity (`-Proxy velocity`, with `-ProxyRequires`, `-BackendRequires` and `-ExpectRefused`). It checks the server log for plugin errors and the plugin's shutdown.
 - `integration/verify-fabric.ps1` launches a real Minecraft client against the same Docker stack (requires Docker Desktop; takes several minutes). Parameters:
   - `-Project`: Gradle project of the client (default `:fabric:mc-26`; use `:fabric:mc-1.21` for the 1.21.x jar).
@@ -227,4 +237,4 @@ In Windows PowerShell 5.1, a bare `-Pmc=1.21.11` typed by hand is split at the d
 
 ## License
 
-Copyright (C) 2026 siiart. GPL-3.0-only; see `LICENSE`. The Velocity jar bundles NightConfig (LGPL-3.0), see `THIRD-PARTY-NOTICES.md`.
+Copyright (C) 2026 siiart. GPL-3.0-only; see `LICENSE`. Every jar bundles parts of Bouncy Castle (MIT), and the Velocity jar also NightConfig (LGPL-3.0); see `THIRD-PARTY-NOTICES.md`.

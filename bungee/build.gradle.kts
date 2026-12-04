@@ -54,5 +54,5 @@ tasks.jar {
     from({
         configurations.runtimeClasspath.get().map { if (it.isDirectory) it else zipTree(it) }
     })
-    from(rootProject.files("LICENSE")) { into("META-INF") }
+    from(rootProject.files("LICENSE", "THIRD-PARTY-NOTICES.md")) { into("META-INF") }
 }

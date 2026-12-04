@@ -16,6 +16,12 @@ public interface HandshakeSuite {
      */
     String id();
 
+    /**
+     * The kind of identity key the suite uses (lowercase letters and digits). Suites of the same type share one
+     * server identity, so a client that trusts the key under one of them can accept it under another.
+     */
+    String identityType();
+
     StaticKey generateIdentity();
 
     /** Rebuilds an identity from its private key; throws {@link IllegalArgumentException} if it is invalid. */

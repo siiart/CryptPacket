@@ -15,6 +15,22 @@ import org.junit.jupiter.api.io.TempDir;
 
 class FileTrustStoreTest {
 
+    @Test
+    void trustsAKeyPinnedUnderAnySuiteUntilAChangeIsApproved(@org.junit.jupiter.api.io.TempDir Path temp) {
+        FileTrustStore store = FileTrustStore.open(temp.resolve("trust.json"));
+        store.pinIfAbsent("a:25565", "suite-one", "SHA256:old");
+        store.pinIfAbsent("a:25565", "suite-two", "SHA256:old");
+
+        assertEquals(true, store.trustsKey("a:25565", "SHA256:old"));
+        assertEquals(false, store.trustsKey("b:25565", "SHA256:old"));
+
+        store.replace("a:25565", "suite-two", "SHA256:new");
+
+        assertEquals(false, store.trustsKey("a:25565", "SHA256:old"));
+        assertEquals(Optional.empty(), store.pinned("a:25565", "suite-one"));
+        assertEquals(Optional.of("SHA256:new"), store.pinned("a:25565", "suite-two"));
+    }
+
     @TempDir
     Path directory;
 

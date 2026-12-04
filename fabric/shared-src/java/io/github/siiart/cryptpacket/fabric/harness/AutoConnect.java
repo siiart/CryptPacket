@@ -40,7 +40,7 @@ public final class AutoConnect {
     public static void install() {
         String pin = System.getProperty("cryptpacket.pin");
         if (pin != null && !pin.isEmpty()) {
-            CryptPacketClient.runtime().trust().pinIfAbsent(ServerId.normalize(pin), NoiseNxSuite.DEFAULT_ID,
+            CryptPacketClient.runtime().trust().pinIfAbsent(ServerId.normalize(pin), NoiseNxSuite.HYBRID_ID,
                     "SHA256:bogus");
         }
         if (Boolean.getBoolean("cryptpacket.disabled")) {

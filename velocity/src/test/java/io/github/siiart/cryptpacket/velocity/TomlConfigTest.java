@@ -23,7 +23,7 @@ class TomlConfigTest {
     @Test
     void defaultTextParsesToTheDefaults() throws ConfigException {
         PluginConfig config = TomlConfig.parse(TomlConfig.DEFAULT_TEXT);
-        assertEquals(List.of(NoiseNxSuite.DEFAULT_ID), config.suites());
+        assertEquals(List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID), config.suites());
         assertFalse(config.requireEncryption());
     }
 
@@ -40,7 +40,7 @@ class TomlConfigTest {
     @Test
     void emptyTextUsesDefaults() throws ConfigException {
         PluginConfig config = TomlConfig.parse("");
-        assertEquals(List.of(NoiseNxSuite.DEFAULT_ID), config.suites());
+        assertEquals(List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID), config.suites());
         assertFalse(config.requireEncryption());
     }
 

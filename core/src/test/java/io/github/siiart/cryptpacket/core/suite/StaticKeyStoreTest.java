@@ -34,7 +34,7 @@ class StaticKeyStoreTest {
         NoiseNxSuite suite = new NoiseNxSuite();
         StaticKey created = new StaticKeyStore(directory.resolve("keys")).identityFor(suite);
 
-        assertTrue(Files.exists(directory.resolve("keys").resolve(suite.id() + ".key")));
+        assertTrue(Files.exists(directory.resolve("keys").resolve("x25519.key")));
         StaticKey reloaded = new StaticKeyStore(directory.resolve("keys")).identityFor(suite);
         assertArrayEquals(created.privateKey(), reloaded.privateKey());
         assertArrayEquals(created.publicKey(), reloaded.publicKey());
@@ -42,11 +42,10 @@ class StaticKeyStoreTest {
     }
 
     @Test
-    void keepsSeparateKeysPerSuite() {
-        StaticKeyStore store = new StaticKeyStore(directory);
-        StaticKey first = store.identityFor(new NoiseNxSuite("noise-nx-test-a"));
-        StaticKey second = store.identityFor(new NoiseNxSuite("noise-nx-test-b"));
-        assertTrue(!java.util.Arrays.equals(first.privateKey(), second.privateKey()));
+    void sharesOneKeyBetweenSuitesOfTheSameIdentityType() {
+        StaticKey first = new StaticKeyStore(directory).identityFor(new NoiseNxSuite());
+        StaticKey second = new StaticKeyStore(directory).identityFor(NoiseNxSuite.hybridAesGcm());
+        assertArrayEquals(first.privateKey(), second.privateKey());
     }
 
     @Test
@@ -54,7 +53,7 @@ class StaticKeyStoreTest {
         NoiseNxSuite suite = new NoiseNxSuite();
         Path keys = directory.resolve("keys");
         StaticKey created = new StaticKeyStore(keys).identityFor(suite);
-        Path file = keys.resolve(suite.id() + ".key");
+        Path file = keys.resolve("x25519.key");
         Files.writeString(file, Files.readString(file).replaceAll("(?m)^public=.*$", "public=AAAA"));
 
         StaticKey reloaded = new StaticKeyStore(keys).identityFor(suite);
@@ -67,7 +66,7 @@ class StaticKeyStoreTest {
         NoiseNxSuite suite = new NoiseNxSuite();
         Path keys = directory.resolve("keys");
         Files.createDirectories(keys);
-        Files.writeString(keys.resolve(suite.id() + ".key"), "garbage\n");
+        Files.writeString(keys.resolve("x25519.key"), "garbage\n");
 
         assertThrows(IllegalStateException.class, () -> new StaticKeyStore(keys).identityFor(suite));
     }
@@ -77,7 +76,7 @@ class StaticKeyStoreTest {
         NoiseNxSuite suite = new NoiseNxSuite();
         Path keys = directory.resolve("keys");
         new StaticKeyStore(keys).identityFor(suite);
-        Path file = keys.resolve(suite.id() + ".key");
+        Path file = keys.resolve("x25519.key");
 
         if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
             assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(file));

@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Persists one identity key per suite as {@code <suite-id>.key} in a directory. */
+/** Persists one identity key per identity type as {@code <type>.key} in a directory, shared by its suites. */
 public final class StaticKeyStore implements IdentityProvider {
 
     private static final String PRIVATE_PREFIX = "private=";
@@ -38,11 +38,11 @@ public final class StaticKeyStore implements IdentityProvider {
 
     @Override
     public StaticKey identityFor(HandshakeSuite suite) {
-        return cache.computeIfAbsent(suite.id(), id -> loadOrCreate(suite));
+        return cache.computeIfAbsent(suite.identityType(), type -> loadOrCreate(suite));
     }
 
     private StaticKey loadOrCreate(HandshakeSuite suite) {
-        Path file = directory.resolve(suite.id() + ".key");
+        Path file = directory.resolve(suite.identityType() + ".key");
         try {
             Files.createDirectories(directory);
             synchronized (PROCESS_LOCK) {

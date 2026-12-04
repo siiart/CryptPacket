@@ -14,11 +14,11 @@ final class TomlConfig {
 
     static final String DEFAULT_TEXT = """
             # Suites offered to clients, in order of preference.
-            suites = ["%s"]
+            suites = ["%s", "%s"]
 
             # Disconnect clients that do not support CryptPacket.
             require-encryption = false
-            """.formatted(NoiseNxSuite.DEFAULT_ID);
+            """.formatted(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID);
 
     private TomlConfig() {
     }

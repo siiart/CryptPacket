@@ -100,7 +100,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 jar {
-	from(rootProject.file('LICENSE')) { into 'META-INF' }
+	from(rootProject.files('LICENSE', 'THIRD-PARTY-NOTICES.md')) { into 'META-INF' }
 	if (!withHarness) {
 		exclude 'io/github/siiart/cryptpacket/fabric/harness/**'
 	}

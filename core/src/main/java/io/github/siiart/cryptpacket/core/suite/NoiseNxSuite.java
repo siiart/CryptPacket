@@ -8,16 +8,22 @@ import io.github.siiart.cryptpacket.core.noise.NoiseCipher;
 import io.github.siiart.cryptpacket.core.noise.NoiseNx;
 import io.github.siiart.cryptpacket.core.record.RecordCipher;
 
-/** Noise NX with X25519, SHA-256 and ChaCha20-Poly1305 (default) or AES-256-GCM. */
+/**
+ * Noise NX with X25519, SHA-256 and ChaCha20-Poly1305 (default) or AES-256-GCM, optionally as the
+ * NXhfs hybrid that adds ML-KEM-768 to the key exchange.
+ */
 public final class NoiseNxSuite implements HandshakeSuite {
 
     public static final String DEFAULT_ID = "noise-nx-25519-chachapoly-sha256";
     public static final String AES_GCM_ID = "noise-nx-25519-aesgcm-sha256";
+    public static final String HYBRID_ID = "noise-nxhfs-25519+mlkem768-chachapoly-sha256";
+    public static final String HYBRID_AES_GCM_ID = "noise-nxhfs-25519+mlkem768-aesgcm-sha256";
 
     private static final byte[] NO_PAYLOAD = new byte[0];
 
     private final String id;
     private final NoiseCipher cipher;
+    private final boolean hybrid;
 
     public NoiseNxSuite() {
         this(DEFAULT_ID);
@@ -25,16 +31,30 @@ public final class NoiseNxSuite implements HandshakeSuite {
 
     /** Creates the ChaCha20-Poly1305 suite under another wire id; intended for tests. */
     public NoiseNxSuite(String id) {
-        this(id, NoiseCipher.CHACHA_POLY);
+        this(id, NoiseCipher.CHACHA_POLY, false);
     }
 
-    private NoiseNxSuite(String id, NoiseCipher cipher) {
+    private NoiseNxSuite(String id, NoiseCipher cipher, boolean hybrid) {
         this.id = id;
         this.cipher = cipher;
+        this.hybrid = hybrid;
     }
 
     public static NoiseNxSuite aesGcm() {
-        return new NoiseNxSuite(AES_GCM_ID, NoiseCipher.AES_GCM);
+        return new NoiseNxSuite(AES_GCM_ID, NoiseCipher.AES_GCM, false);
+    }
+
+    public static NoiseNxSuite hybrid() {
+        return new NoiseNxSuite(HYBRID_ID, NoiseCipher.CHACHA_POLY, true);
+    }
+
+    public static NoiseNxSuite hybridAesGcm() {
+        return new NoiseNxSuite(HYBRID_AES_GCM_ID, NoiseCipher.AES_GCM, true);
+    }
+
+    @Override
+    public String identityType() {
+        return "x25519";
     }
 
     @Override
@@ -60,13 +80,15 @@ public final class NoiseNxSuite implements HandshakeSuite {
 
     @Override
     public ClientSession newClient(byte[] prologue) {
-        return new Client(NoiseNx.initiator(cipher, prologue));
+        return new Client(hybrid ? NoiseNx.hybridInitiator(cipher, prologue) : NoiseNx.initiator(cipher, prologue));
     }
 
     @Override
     public ServerSession newServer(byte[] prologue, StaticKey identity) {
         X25519.KeyPair pair = X25519.fromPrivate(identity.privateKey());
-        return new Server(NoiseNx.responder(cipher, prologue, pair));
+        return new Server(hybrid
+                ? NoiseNx.hybridResponder(cipher, prologue, pair)
+                : NoiseNx.responder(cipher, prologue, pair));
     }
 
     private static final class Client implements ClientSession {

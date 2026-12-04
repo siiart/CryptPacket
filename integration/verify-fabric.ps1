@@ -105,10 +105,23 @@ try {
     Assert-That "first connect pins and encrypts" ($out -match "record_layer=true" -and $out -match "play_joined")
     $trustFile = Join-Path $cfg "cryptpacket\trust.json"
     Assert-That "trust file records the server" ((Test-Path $trustFile) -and (Get-Content $trustFile -Raw) -match '"localhost:25565"')
+    Assert-That "the post-quantum hybrid suite is negotiated by default" ((Get-Content $trustFile -Raw) -match "noise-nxhfs-25519\+mlkem768-chachapoly-sha256")
     Assert-That "first connect performs the Mojang join inside the layer" ((Get-JoinCount) -gt $joins)
 
     $out = Invoke-Scenario "reconnect" "localhost:25565" $cfg
     Assert-That "reconnect to the pinned server works" ($out -match "record_layer=true" -and $out -match "play_joined" -and $out -notmatch $cpEvent)
+
+    # A server that adds a suite keeps its identity key, so a client that pinned it connects without asking.
+    $cfgUpgrade = Join-Path $work "cfg-upgrade"
+    $upgradeTrust = Join-Path $cfgUpgrade "cryptpacket\trust.json"
+    Write-Utf8 (Join-Path $pluginDir "config.toml") "suites = [`"noise-nx-25519-chachapoly-sha256`"]`n"
+    Start-Proxy
+    $out = Invoke-Scenario "before-new-suite" "localhost:25565" $cfgUpgrade
+    Assert-That "the classical suite pins the server key" ($out -match "record_layer=true" -and (Get-Content $upgradeTrust -Raw) -notmatch "mlkem768")
+    Write-Utf8 (Join-Path $pluginDir "config.toml") "require-encryption = false`n"
+    Start-Proxy
+    $out = Invoke-Scenario "after-new-suite" "localhost:25565" $cfgUpgrade
+    Assert-That "a new suite with the same key is accepted without approval" ($out -match "record_layer=true" -and $out -match "play_joined" -and $out -notmatch $cpEvent -and (Get-Content $upgradeTrust -Raw) -match "mlkem768")
 
     $out = Invoke-Scenario "vanilla-server" "localhost:25567" (Join-Path $work "cfg-vanilla")
     Assert-That "non-CryptPacket server works without a layer" ($out -match "record_layer=false" -and $out -match "play_joined" -and $out -notmatch $cpEvent)

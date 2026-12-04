@@ -24,5 +24,7 @@ class SuiteRegistryTest {
     void findsRegisteredSuites() {
         assertTrue(SuiteRegistry.defaults().find(NoiseNxSuite.DEFAULT_ID).isPresent());
         assertTrue(SuiteRegistry.defaults().find(NoiseNxSuite.AES_GCM_ID).isPresent());
+        assertTrue(SuiteRegistry.defaults().find(NoiseNxSuite.HYBRID_ID).isPresent());
+        assertTrue(SuiteRegistry.defaults().find(NoiseNxSuite.HYBRID_AES_GCM_ID).isPresent());
     }
 }

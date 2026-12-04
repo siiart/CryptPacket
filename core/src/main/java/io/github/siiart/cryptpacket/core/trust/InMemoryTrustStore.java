@@ -25,7 +25,14 @@ public final class InMemoryTrustStore implements TrustStore {
     }
 
     @Override
+    public boolean trustsKey(String serverId, String fingerprint) {
+        return pins.entrySet().stream()
+                .anyMatch(pin -> pin.getKey().startsWith(serverId + "\n") && pin.getValue().equals(fingerprint));
+    }
+
+    @Override
     public void replace(String serverId, String suiteId, String fingerprint) {
+        pins.keySet().removeIf(key -> key.startsWith(serverId + "\n"));
         pins.put(pinKey(serverId, suiteId), fingerprint);
         servers.add(serverId);
     }

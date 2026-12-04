@@ -102,6 +102,11 @@ public final class ClientNegotiator {
     private void verifyServerKey(byte[] key) throws HandshakeException {
         String fingerprint = Fingerprint.of(key);
         Optional<String> pinned = trust.pinned(serverId, suiteId);
+        if (pinned.isEmpty() && trust.trustsKey(serverId, fingerprint)) {
+            // The handshake proved the server holds a key already trusted for it, only under another suite.
+            trust.pinIfAbsent(serverId, suiteId, fingerprint);
+            pinned = trust.pinned(serverId, suiteId);
+        }
         if (pinned.isEmpty()) {
             if (!policy.trustOnFirstUse()) {
                 throw new HandshakeException(Reason.UNTRUSTED_KEY, "unknown server key " + fingerprint);

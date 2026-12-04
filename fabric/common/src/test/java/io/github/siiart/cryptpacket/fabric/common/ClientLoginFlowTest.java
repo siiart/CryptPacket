@@ -98,6 +98,11 @@ class ClientLoginFlowTest {
             }
 
             @Override
+            public boolean trustsKey(String serverId, String fingerprint) {
+                throw new IllegalStateException("unreadable");
+            }
+
+            @Override
             public void replace(String serverId, String suiteId, String fingerprint) {
                 throw new IllegalStateException("unreadable");
             }

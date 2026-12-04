@@ -82,7 +82,7 @@ function Wait-Log([string]$name, [string]$pattern) {
 function Start-Server([bool]$require) {
     $value = if ($require) { "true" } else { "false" }
     Write-Utf8 (Join-Path $work "plugins\CryptPacket\config.yml") (
-        "suites:`n  - noise-nx-25519-chachapoly-sha256`n  - noise-nx-25519-aesgcm-sha256`nrequire-encryption: $value`n")
+        "suites:`n  - noise-nxhfs-25519+mlkem768-chachapoly-sha256`n  - noise-nx-25519-chachapoly-sha256`n  - noise-nx-25519-aesgcm-sha256`nrequire-encryption: $value`n")
     $ErrorActionPreference = "Continue"
     docker compose -f $compose --profile paper --profile bungee --profile backend down -v 2>&1 | Out-Null
     if ($Online) { docker compose -f $compose up -d session 2>&1 | Out-Null }
@@ -229,6 +229,7 @@ try {
     Start-Server $false
     $r = Invoke-Client "cryptpacket"
     Assert-That "optional: cryptpacket client upgrades" ($r.Code -eq 0 -and $r.Output -match "record_layer=true")
+    Assert-That "optional: the post-quantum hybrid suite is negotiated" ($r.Output -match "suite=noise-nxhfs-25519\+mlkem768-chachapoly-sha256")
     $r = Invoke-Client "vanilla"
     Assert-That "optional: vanilla client continues" ($r.Code -eq 0 -and $r.Output -match "LOGIN_SUCCESS" -and $r.Output -match "record_layer=false")
     if ($Online) {

@@ -10,7 +10,13 @@ public interface TrustStore {
     /** Atomically stores the fingerprint unless one exists for the server and suite; true if stored. */
     boolean pinIfAbsent(String serverId, String suiteId, String fingerprint);
 
-    /** Overwrites a pin after the user explicitly approved a changed key. */
+    /** True if the server has this fingerprint pinned under any suite. */
+    boolean trustsKey(String serverId, String fingerprint);
+
+    /**
+     * Records a changed key the user explicitly approved. Every other pin of the server is dropped: they hold the
+     * identity that was just replaced, which must not stay acceptable under another suite.
+     */
     void replace(String serverId, String suiteId, String fingerprint);
 
     /** True once any key has been pinned for the server; used to refuse downgrades. */

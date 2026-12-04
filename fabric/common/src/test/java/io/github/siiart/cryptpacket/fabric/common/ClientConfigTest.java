@@ -21,7 +21,8 @@ class ClientConfigTest {
     @Test
     void missingFileGivesDefaults() throws IOException {
         ClientConfig config = ClientConfig.load(directory.resolve("cryptpacket.json"));
-        assertEquals(List.of(NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.AES_GCM_ID), config.suites());
+        assertEquals(List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.HYBRID_AES_GCM_ID, NoiseNxSuite.DEFAULT_ID,
+                NoiseNxSuite.AES_GCM_ID), config.suites());
         assertTrue(config.trustOnFirstUse());
     }
 
@@ -39,7 +40,8 @@ class ClientConfigTest {
         Path file = directory.resolve("cryptpacket.json");
         Files.writeString(file, "{\"trustOnFirstUse\":false}");
         ClientConfig config = ClientConfig.load(file);
-        assertEquals(List.of(NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.AES_GCM_ID), config.suites());
+        assertEquals(List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.HYBRID_AES_GCM_ID, NoiseNxSuite.DEFAULT_ID,
+                NoiseNxSuite.AES_GCM_ID), config.suites());
         assertFalse(config.trustOnFirstUse());
     }
 

@@ -89,8 +89,8 @@ public final class HeadlessClient {
                     }
                     case 0x01 -> handleEncryptionRequest(packet.body);
                     case 0x02 -> {
-                        System.out.printf("LOGIN_SUCCESS record_layer=%s aes=%s compression=%d%n",
-                                recordLayer, aes, compressionThreshold);
+                        System.out.printf("LOGIN_SUCCESS record_layer=%s aes=%s compression=%d suite=%s%n",
+                                recordLayer, aes, compressionThreshold, recordLayer ? negotiator.suite() : "none");
                         return 0;
                     }
                     case 0x03 -> compressionThreshold = readVarInt(packet.body);
