@@ -1,0 +1,14 @@
+{
+	"cryptpacket.options.title": "CryptPacket Settings",
+	"cryptpacket.options.encryption": "Encryption",
+	"cryptpacket.options.order_note": "The server's order decides which one is used",
+	"cryptpacket.options.partly": "%s: partly (set in the file)",
+	"cryptpacket.options.off_title": "Turn CryptPacket off?",
+	"cryptpacket.options.off_message": "New connections will not be encrypted by CryptPacket. This includes servers whose key you have pinned: they are no longer refused when they stop encrypting.",
+	"cryptpacket.options.unreadable": "config/cryptpacket.json cannot be read.",
+	"cryptpacket.options.unreadable_fix": "Fix or delete the file, then restart the game.",
+	"cryptpacket.options.save_failed": "Not saved (see the log). Done leaves anyway.",
+	"cryptpacket.plaintext.button": "Join without encryption...",
+	"cryptpacket.plaintext.title": "Join without CryptPacket encryption?",
+	"cryptpacket.plaintext.message": "%s used encryption before and is not using it now. The server may have removed it, but someone on the way may be stripping it, and the two look the same. In that case what you send and receive, including passwords typed after /login, may be read or changed.\nIf you join, you will not be asked again until this server encrypts again. If unsure, ask the server operator first."
+}

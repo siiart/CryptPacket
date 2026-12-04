@@ -1,0 +1,14 @@
+{
+	"cryptpacket.options.title": "CryptPacket の設定",
+	"cryptpacket.options.encryption": "暗号化",
+	"cryptpacket.options.order_note": "どれを使うかは、サーバー側の順番で決まります",
+	"cryptpacket.options.partly": "%s: 一部のみ（ファイルで指定）",
+	"cryptpacket.options.off_title": "CryptPacket をオフにしますか？",
+	"cryptpacket.options.off_message": "今後の接続は、CryptPacketで暗号化されなくなります。鍵をピン留めしたサーバーも同じで、暗号化しなくなっても接続を拒否しなくなります。",
+	"cryptpacket.options.unreadable": "config/cryptpacket.json を読み込めません。",
+	"cryptpacket.options.unreadable_fix": "ファイルを直すか削除して、ゲームを再起動してください。",
+	"cryptpacket.options.save_failed": "保存できませんでした（ログを確認）。「完了」で閉じます。",
+	"cryptpacket.plaintext.button": "暗号化せずに参加…",
+	"cryptpacket.plaintext.title": "CryptPacketで暗号化せずに参加しますか？",
+	"cryptpacket.plaintext.message": "%sは、以前はCryptPacketで暗号化されていましたが、今は暗号化されていません。\nサーバーが導入をやめただけかもしれませんが、第三者が途中で暗号化を解除している可能性もあり、この画面では区別できません。その場合、/loginのパスワードなどを盗み見られたり、通信を書き換えられたりするおそれがあります。\n参加すると、このサーバーが再び暗号化するまで、この確認は表示されません。不安な場合は、先にサーバー管理者に確認してください。"
+}

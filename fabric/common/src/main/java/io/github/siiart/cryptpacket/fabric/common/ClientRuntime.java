@@ -11,30 +11,33 @@ import java.util.Optional;
 public final class ClientRuntime {
 
     private final SuiteRegistry registry = SuiteRegistry.defaults();
-    private final ClientConfig config;
+    private final Path configFile;
+    private final String configError;
     private final FileTrustStore trust;
     private final PendingApproval approvals = new PendingApproval(System::nanoTime);
+    private final PlaintextPermit plaintext = new PlaintextPermit();
     private final DowngradeGuard guard;
     private final String blocked;
+    private volatile ClientConfig config;
 
-    private ClientRuntime(ClientConfig config, FileTrustStore trust, String blocked) {
+    private ClientRuntime(Path configFile, ClientConfig config, String configError, FileTrustStore trust) {
+        this.configFile = configFile;
         this.config = config;
+        this.configError = configError;
         this.trust = trust;
-        this.guard = new DowngradeGuard(trust);
-        this.blocked = blocked;
+        this.guard = new DowngradeGuard(trust, trust);
+        this.blocked = trust.blockedReason().orElse(configError);
     }
 
     /** Reads {@code cryptpacket.json} and {@code cryptpacket/trust.json} below the config directory. */
     public static ClientRuntime open(Path configDirectory) {
         FileTrustStore trust = FileTrustStore.open(configDirectory.resolve("cryptpacket").resolve("trust.json"));
-        String blocked = trust.blockedReason().orElse(null);
-        ClientConfig config = ClientConfig.defaults();
+        Path file = configDirectory.resolve("cryptpacket.json");
         try {
-            config = ClientConfig.load(configDirectory.resolve("cryptpacket.json"));
+            return new ClientRuntime(file, ClientConfig.load(file), null, trust);
         } catch (IOException e) {
-            blocked = blocked != null ? blocked : e.getMessage();
+            return new ClientRuntime(file, ClientConfig.defaults(), e.getMessage(), trust);
         }
-        return new ClientRuntime(config, trust, blocked);
     }
 
     /** Set when configuration or trust data is unreadable; connections must then be refused. */
@@ -42,8 +45,27 @@ public final class ClientRuntime {
         return Optional.ofNullable(blocked);
     }
 
+    /** Set when {@code cryptpacket.json} could not be read; it is then never overwritten. */
+    public Optional<String> configError() {
+        return Optional.ofNullable(configError);
+    }
+
+    public ClientConfig config() {
+        return config;
+    }
+
+    /** Saves new settings; connections opened from now on use them. */
+    public void update(ClientConfig next) throws IOException {
+        if (configError != null) {
+            throw new IllegalStateException(configError);
+        }
+        next.save(configFile);
+        config = next;
+    }
+
     public ClientLoginFlow newFlow(String serverId) {
-        return new ClientLoginFlow(registry, new ClientPolicy(config.suites(), config.trustOnFirstUse()), trust,
+        ClientConfig current = config;
+        return new ClientLoginFlow(registry, new ClientPolicy(current.suites(), current.trustOnFirstUse()), trust,
                 serverId, approvals);
     }
 
@@ -57,5 +79,9 @@ public final class ClientRuntime {
 
     public PendingApproval approvals() {
         return approvals;
+    }
+
+    public PlaintextPermit plaintext() {
+        return plaintext;
     }
 }

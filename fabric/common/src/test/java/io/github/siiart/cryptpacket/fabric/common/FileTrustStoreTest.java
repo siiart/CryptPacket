@@ -67,6 +67,30 @@ class FileTrustStoreTest {
     }
 
     @Test
+    void thePlaintextChoiceSurvivesReopeningAndLaterPins() {
+        Path file = directory.resolve("trust.json");
+        FileTrustStore store = FileTrustStore.open(file);
+        store.pinIfAbsent("a:25565", "suite", "SHA256:a");
+        store.rememberPlaintext("a:25565");
+        store.pinIfAbsent("b:25565", "suite", "SHA256:b");
+
+        FileTrustStore reopened = FileTrustStore.open(file);
+        assertTrue(reopened.acceptsPlaintext("a:25565"));
+        assertFalse(reopened.acceptsPlaintext("b:25565"));
+
+        reopened.forgetPlaintext("a:25565");
+        assertFalse(store.acceptsPlaintext("a:25565"));
+        assertEquals(Optional.of("SHA256:a"), store.pinned("a:25565", "suite"));
+    }
+
+    @Test
+    void aWrongPlaintextListBlocks() throws IOException {
+        Path file = directory.resolve("trust.json");
+        Files.writeString(file, "{\"version\":1,\"servers\":{},\"plaintext\":[5]}");
+        assertTrue(FileTrustStore.open(file).blockedReason().isPresent());
+    }
+
+    @Test
     void aMalformedFileBlocksAndIsNeverOverwritten() throws IOException {
         Path file = directory.resolve("trust.json");
         Files.writeString(file, "{ not json");

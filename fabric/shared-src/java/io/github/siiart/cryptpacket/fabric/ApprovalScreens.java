@@ -10,6 +10,8 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
@@ -61,8 +63,18 @@ final class ApprovalScreens {
 
     static void register(ClientRuntime runtime) {
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            // Reaching any of these means a permitted connection never started; the permission must not linger.
+            if (screen instanceof DisconnectedScreen || screen instanceof JoinMultiplayerScreen
+                    || screen instanceof TitleScreen) {
+                runtime.plaintext().revoke();
+            }
             if (!(screen instanceof DisconnectedScreen)) {
                 cancelCountdown(screen);
+                return;
+            }
+            // A server that stopped encrypting is the newer refusal; both buttons share one place.
+            if (PlaintextScreens.attach(client, screen, runtime)) {
+                current = null;
                 return;
             }
             // Initializing the same screen again (resize, returning from the dialog) keeps its button.
@@ -77,6 +89,7 @@ final class ApprovalScreens {
         });
         // Resizing the window does not rebuild this screen, and per-screen events are reset on every init.
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            PlaintextScreens.reposition();
             Offer offer = current;
             if (offer != null) {
                 place(offer.button, offer.screen);

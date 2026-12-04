@@ -7,6 +7,7 @@ import io.github.siiart.cryptpacket.core.suite.HandshakeSuite;
 import io.github.siiart.cryptpacket.core.suite.SuiteRegistry;
 import io.github.siiart.cryptpacket.core.trust.Fingerprint;
 import io.github.siiart.cryptpacket.core.trust.TrustStore;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -59,6 +60,12 @@ public final class ClientNegotiator {
                 }
             }
             if (suiteId == null) {
+                List<String> turnedOff = hello.suites().stream().filter(id -> registry.find(id).isPresent()).toList();
+                if (!turnedOff.isEmpty()) {
+                    throw new HandshakeException(Reason.SUITE_DISABLED,
+                            "the server only offers suites that are turned off in your CryptPacket settings: "
+                                    + String.join(", ", turnedOff));
+                }
                 throw new HandshakeException(Reason.NO_COMMON_SUITE, "no acceptable suite offered");
             }
             HandshakeSuite suite = registry.find(suiteId).orElseThrow();

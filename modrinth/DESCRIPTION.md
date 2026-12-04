@@ -23,7 +23,8 @@ The mod needs Fabric Loader 0.20.1 or newer and Fabric API. Server plugins need 
 
 1. Put the jar that matches your Minecraft version in `mods/`.
 2. Join a server that runs CryptPacket. Its key fingerprint is pinned the first time, and the F3 screen shows `CryptPacket: encrypted (<suite>)`.
-3. If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced.
+3. If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced. If a pinned server stops encrypting, the connection is refused too; "Join without encryption..." on that screen lets you in behind a warning, and after that you are not asked again until the server encrypts again.
+4. Optionally, open the settings with the "CryptPacket" button on the server list (or from Mod Menu, if you have it): turn encryption off, or choose which key exchanges to accept (X25519+ML-KEM-768, X25519). The server's order decides which accepted suite is used. A server that offers only suites you turned off is refused.
 
 Pins are stored in `config/cryptpacket/trust.json`.
 
@@ -54,7 +55,7 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 - It runs in the login phase, with login plugin messages (`cryptpacket:hello`, `cryptpacket:handshake`). The server software itself never sees it; once it is done, every packet is sealed in a record.
 - The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one key for all suites, so adding a suite does not ask players to approve anything.
 - A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
-- A pinned server that stops encrypting is refused by the client, so downgrading is not silent.
+- A pinned server that stops encrypting is refused by the client, so downgrading is not silent. Only the player can allow it, and the choice ends when the server encrypts again.
 - Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
 
 ## Limits
@@ -73,3 +74,73 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 ## License
 
 Copyright (C) 2026 siiart. GPL-3.0-only.
+
+---
+
+## 日本語
+
+Minecraft Java版のクライアントと、サーバーまたはプロキシの間の通信を、認証付き暗号で保護します。
+
+CryptPacket はログイン時に鍵を交換し（既定では耐量子の X25519+ML-KEM-768 ハイブリッド方式）、以降のすべてのパケットを暗号化して、改ざんを検出できるようにします。
+RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化より、強固な保護を目指しています。
+
+サーバーが `require-encryption` を有効にしていなければ、mod を入れていないプレイヤーも参加できます。
+
+### 必要なもの
+
+| 導入先 | ファイル | ローダー |
+| --- | --- | --- |
+| プレイヤーのゲーム | `cryptpacket-fabric-<version>+1.21.jar`（Minecraft 1.21〜1.21.11、Java 21 以上） | Fabric |
+| プレイヤーのゲーム | `cryptpacket-fabric-<version>+26.jar`（Minecraft 26.1〜26.3、Java 25 以上） | Fabric |
+| Paper、Spigot、Bukkit、Folia | `cryptpacket-bukkit-<version>.jar` | Paper / Spigot / Folia |
+| Velocity プロキシ | `cryptpacket-velocity-<version>.jar` | Velocity |
+| BungeeCord プロキシ | `cryptpacket-bungee-<version>.jar` | BungeeCord |
+
+mod には Fabric Loader 0.20.1 以上と Fabric API が必要です。サーバープラグインには Java 21 以上が必要です。プラグインは、プレイヤーが接続する先のサーバーかプロキシに入れてください。プロキシからしか接続されないバックエンドサーバーには入れないでください。
+
+### プレイヤー向け
+
+1. 使っている Minecraft のバージョンに合う jar を `mods/` に入れます。
+2. CryptPacket を導入したサーバーに参加します。初回に鍵の指紋が記憶（ピン留め）され、F3 画面に `CryptPacket: encrypted (<方式>)` と表示されます。
+3. 後でサーバーが別の鍵を提示した場合は、接続を拒否します。切断画面の「Trust the new key...」から、確認を経て承認できます。サーバー管理者が告知した指紋の場合だけ承認してください。ピン留め済みのサーバーが暗号化しなくなった場合も接続を拒否します。それでも参加したい場合は、切断画面の「暗号化せずに参加…」（英語表示では「Join without encryption...」）を押し、警告を確認して参加します。一度参加すると、サーバーが再び暗号化するまで確認は表示されません。
+4. 必要に応じて、サーバー一覧の「CryptPacket」ボタン（Mod Menu があればそこからも）で設定を開けます。暗号化をオフにしたり、受け付ける鍵交換方式（X25519+ML-KEM-768、X25519）を選んだりできます。どれが使われるかは、サーバー側の順番で決まります。オフにした方式しか提示しないサーバーには接続しません。
+
+ピン留めした鍵は `config/cryptpacket/trust.json` に保存されます。
+
+### サーバー管理者向け
+
+1. プラグインの jar を `plugins` に入れて、サーバーを起動します。
+2. ログに鍵の指紋が表示されます。`/cryptpacket info`（権限 `cryptpacket.admin`）でも確認できます。プレイヤーが照合できるように公開してください。
+3. 必要に応じて設定を編集し、再起動します。
+
+```yaml
+# クライアントに提示する方式（優先順）
+suites:
+  - noise-nxhfs-25519+mlkem768-chachapoly-sha256  # 耐量子ハイブリッド
+  - noise-nx-25519-chachapoly-sha256
+
+# CryptPacket 非対応のクライアントを切断する
+require-encryption: false
+```
+
+（Velocity では `plugins/cryptpacket/config.toml` に同じ 2 項目を書きます。）
+
+`keys/` の中のファイルは公開しないでください。鍵を入れ替えると、以前の鍵をピン留めしたクライアントでは、プレイヤーが新しい指紋を承認するまで接続できません。
+
+### 仕組み
+
+- ハンドシェイクは、X25519 と SHA-256 を使う [Noise NX](https://noiseprotocol.org/) です。通信は ChaCha20-Poly1305 または AES-256-GCM で暗号化します。
+- ハイブリッド方式では、X25519 と ML-KEM-768 のどちらか一方が破られなければ、いま記録された通信は秘密のまま保たれます。
+- ログインの段階で、ログインプラグインメッセージ（`cryptpacket:hello`、`cryptpacket:handshake`）を使って実行します。サーバー本体はこのやり取りを関知しません。完了後は、すべてのパケットが暗号化レコードに包まれます。
+- SSH と同じように、クライアントは初回の接続でサーバーの鍵をピン留めします。以降は、中間者が気づかれずに鍵をすり替えることはできません。初回の安全性は、指紋を確認するかどうかにかかっています。サーバーの鍵は全方式で 1 つなので、方式を追加してもプレイヤーに承認を求めることはありません。
+- CryptPacket を知らないクライアントやサーバーは「理解できない」と応答し、通常どおり接続が続きます。
+- ピン留め済みのサーバーが暗号化しなくなった場合は、クライアントが接続を拒否します。気づかないうちに平文へ切り替わることはありません。許可できるのはプレイヤー本人だけで、サーバーが再び暗号化すると許可は取り消されます。
+- Paper、Spigot、BungeeCord にはログイン段階の API がないため、プラグインが各接続の手前に小さな Netty ハンドラーを入れます。この仕込みに失敗した場合は暗号化なしでログインが続き、`require-encryption` が有効なら拒否します。
+
+### 制限
+
+- 接続の切断は認証されません。通信経路上の第三者は、TCP のリセットと同じように接続を途中で終わらせることはできます。ただし、データの改ざん、順序の入れ替え、挿入はできません。
+- パケットごとに 1 レコードになるため（長さ 2 バイトとタグ 16 バイト）、通信量と CPU の負担が少し増えます。
+- 耐量子なのは通信の秘匿だけです。サーバーの本人確認は X25519 のままで、大規模な量子計算機なら偽造できる可能性があります。
+- ハイブリッド方式のハンドシェイクは、まだ確定していない Noise の拡張仕様（KEM-based hybrid forward secrecy、リビジョン 1）に従っています。この仕様にテストベクタはありません。
+- 暗号化が守るのは通信中のデータです。Mojang の認証やファイアウォールの代わりにはなりません。

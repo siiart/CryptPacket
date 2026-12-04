@@ -3,6 +3,8 @@ package io.github.siiart.cryptpacket.fabric;
 import io.github.siiart.cryptpacket.core.HandshakeException;
 import io.github.siiart.cryptpacket.fabric.common.ClientLoginFlow;
 import io.github.siiart.cryptpacket.fabric.common.ClientRuntime;
+import io.github.siiart.cryptpacket.fabric.common.ConnectionSwitch;
+import io.github.siiart.cryptpacket.fabric.common.DowngradeGuard;
 import io.github.siiart.cryptpacket.fabric.common.LocalPeer;
 import io.github.siiart.cryptpacket.fabric.common.ServerId;
 import io.github.siiart.cryptpacket.fabric.mixin.CommonListenerAccessor;
@@ -48,52 +50,103 @@ public final class CryptPacketClient implements ClientModInitializer {
         runtime = ClientRuntime.open(configDirectory);
         runtime.blockedReason().ifPresent(reason -> LOG.error("event=blocked reason={}", reason));
 
-        ClientLoginConnectionEvents.INIT.register((handler, client) ->
-                FLOWS.put(handler, runtime.newFlow(serverId(handler))));
+        ClientLoginConnectionEvents.INIT.register((handler, client) -> {
+            Channel channel = channelOf(((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection());
+            ConnectionSwitch.decide(channel, runtime.config().enabled());
+            runtime.plaintext().begin(serverId(handler), channel);
+            if (!ConnectionSwitch.isOff(channel)) {
+                FLOWS.put(handler, runtime.newFlow(serverId(handler)));
+            }
+        });
         ClientLoginNetworking.registerGlobalReceiver(McCompat.HELLO,
                 (client, handler, buf, listeners) -> onHello(handler, buf));
         ClientLoginNetworking.registerGlobalReceiver(McCompat.HANDSHAKE,
                 (client, handler, buf, listeners) -> onHandshake(handler, buf));
         ClientConfigurationConnectionEvents.INIT.register((handler, client) -> refuseAtConfiguration(handler));
         ApprovalScreens.register(runtime);
+        ConfigButton.register();
 
         if (System.getProperty("cryptpacket.autoconnect") != null) {
-            installHarness();
+            installHarness("AutoConnect");
+        }
+        if (Boolean.getBoolean("cryptpacket.uiTest")) {
+            installHarness("UiTest");
+        }
+        if (Boolean.getBoolean("cryptpacket.allowOnce")) {
+            installHarness("PlaintextTest");
         }
     }
 
     /** Called before the vanilla encryption response; true means the connection was refused. */
     public static boolean refuseDowngrade(ClientHandshakePacketListenerImpl handler) {
         HandshakeListenerAccessor access = (HandshakeListenerAccessor) (Object) handler;
-        return refuseIfNeeded(access.cryptpacket$connection(), serverId(handler));
+        return refuseIfNeeded(access.cryptpacket$connection(), access.cryptpacket$serverData());
     }
 
     // The configuration listener extends ClientCommonPacketListenerImpl, which carries the accessor.
     private static void refuseAtConfiguration(ClientConfigurationPacketListenerImpl handler) {
         CommonListenerAccessor access = (CommonListenerAccessor) (Object) handler;
-        refuseIfNeeded(access.cryptpacket$connection(),
-                idOf(access.cryptpacket$serverData(), access.cryptpacket$connection()));
+        if (!refuseIfNeeded(access.cryptpacket$connection(), access.cryptpacket$serverData())) {
+            rememberPlaintextJoin(access.cryptpacket$connection(), access.cryptpacket$serverData());
+        }
     }
 
-    private static boolean refuseIfNeeded(Connection connection, String serverId) {
-        Optional<String> reason = runtime.blockedReason();
-        if (reason.isPresent()) {
-            // Unreadable trust data cannot be checked, but nobody sits between this machine and itself.
-            reason = isLocal(connection) ? Optional.empty() : reason;
-        } else {
-            reason = runtime.guard().refusal(serverId, channelOf(connection));
+    // Reaching the configuration phase means the login succeeded.
+    private static void rememberPlaintextJoin(Connection connection, ServerData server) {
+        if (ConnectionSwitch.isOff(channelOf(connection)) || runtime.blockedReason().isPresent()) {
+            return;
         }
-        reason.ifPresent(message -> {
-            LOG.warn("event=downgrade_refused server={} reason={}", serverId, message);
-            connection.disconnect(Component.literal("CryptPacket: " + message));
+        String serverId = idOf(server, connection);
+        try {
+            if (runtime.guard().joined(serverId, channelOf(connection))) {
+                LOG.warn("event=plaintext_remembered server={}", serverId);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("event=plaintext_choice_not_saved server={}", serverId, e);
+        }
+    }
+
+    // A server that speaks CryptPacket again gets its downgrade protection back.
+    private static void forgetPlaintextChoice(String serverId) {
+        try {
+            if (runtime.guard().encryptionOffered(serverId)) {
+                LOG.info("event=plaintext_forgotten server={}", serverId);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("event=plaintext_choice_not_saved server={}", serverId, e);
+        }
+    }
+
+    private static boolean refuseIfNeeded(Connection connection, ServerData server) {
+        if (ConnectionSwitch.isOff(channelOf(connection))) {
+            return false;
+        }
+        String serverId = idOf(server, connection);
+        Optional<DowngradeGuard.Refusal> refusal;
+        if (runtime.blockedReason().isPresent()) {
+            // Unreadable trust data cannot be checked, but nobody sits between this machine and itself.
+            refusal = isLocal(connection) ? Optional.empty()
+                    : runtime.blockedReason().map(reason -> new DowngradeGuard.Refusal(reason, false));
+        } else {
+            refusal = runtime.guard().refusal(serverId, channelOf(connection));
+        }
+        refusal.ifPresent(refused -> {
+            LOG.warn("event=downgrade_refused server={} reason={}", serverId, refused.message());
+            if (refused.mayBeAllowed()) {
+                PlaintextScreens.offer(runtime, serverId, server);
+            }
+            connection.disconnect(Component.literal("CryptPacket: " + refused.message()));
         });
-        return reason.isPresent();
+        return refusal.isPresent();
     }
 
     private static CompletableFuture<FriendlyByteBuf> onHello(ClientHandshakePacketListenerImpl handler,
             FriendlyByteBuf buf) {
         Connection connection = ((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection();
         ClientLoginFlow flow = FLOWS.get(handler);
+        if (ConnectionSwitch.isOff(channelOf(connection))) {
+            return CompletableFuture.completedFuture(null);
+        }
         if (runtime.blockedReason().isPresent()) {
             if (isLocal(connection)) {
                 LOG.warn("event=blocked_local_passthrough reason={}", runtime.blockedReason().get());
@@ -104,8 +157,13 @@ public final class CryptPacketClient implements ClientModInitializer {
         if (flow == null) {
             return refuse(connection, "no login state");
         }
+        forgetPlaintextChoice(serverId(handler));
         try {
             byte[] reply = flow.onHello(read(buf));
+            if (reply == null) {
+                LOG.warn("event=unencrypted_fallback reason=nothing_in_common_with_server server={}",
+                        serverId(handler));
+            }
             return CompletableFuture.completedFuture(reply == null ? null : wrap(reply));
         } catch (HandshakeException e) {
             return fail(connection, e, serverDataOf(handler));
@@ -191,9 +249,9 @@ public final class CryptPacketClient implements ClientModInitializer {
         return new FriendlyByteBuf(Unpooled.wrappedBuffer(payload));
     }
 
-    private static void installHarness() {
+    private static void installHarness(String name) {
         try {
-            Class.forName("io.github.siiart.cryptpacket.fabric.harness.AutoConnect").getMethod("install").invoke(null);
+            Class.forName("io.github.siiart.cryptpacket.fabric.harness." + name).getMethod("install").invoke(null);
         } catch (ReflectiveOperationException e) {
             LOG.warn("test harness unavailable", e);
         }

@@ -131,6 +131,33 @@ try {
     $out = Invoke-Scenario "downgrade" "localhost:25567" $cfgDowngrade
     Assert-That "pinned server without encryption is refused" ($out -match "event=downgrade_refused server=localhost:25567" -and $out -notmatch "play_joined")
 
+    # From the disconnect screen the player may join without encryption; declining the warning changes nothing, and
+    # a join that succeeded is remembered.
+    $once = @("-Dcryptpacket.allowOnce=true", "-Dcryptpacket.keepOpen=true")
+    $out = Invoke-Scenario "allow-once" "localhost:25567" $cfgDowngrade $once
+    Assert-That "a pinned server without encryption can be allowed" ($out -match "once once-3-refused" -and $out -match "event=unencrypted_accepted server=localhost:25567" -and $out -match "once joined record_layer=false")
+    $downgradeTrust = Get-Content (Join-Path $cfgDowngrade "cryptpacket\trust.json") -Raw
+    Assert-That "the next connection joins without asking and the pin is kept" ($out -match "event=plaintext_remembered server=localhost:25567" -and $out -match "once left button=false" -and $out -match "once joined_again record_layer=false" -and $downgradeTrust -match "SHA256:bogus" -and $downgradeTrust -match '"plaintext"')
+
+    # Turned off in the settings, the client behaves as without the mod, even toward a pinned server.
+    $cfgOff = Join-Path $work "cfg-off"
+    Write-Utf8 (Join-Path $cfgOff "cryptpacket.json") '{"enabled":false}'
+    Write-Utf8 (Join-Path $cfgOff "cryptpacket\trust.json") '{"version":1,"servers":{"localhost:25567":{"noise-nx-25519-chachapoly-sha256":"SHA256:bogus"}}}'
+    $out = Invoke-Scenario "turned-off" "localhost:25565" $cfgOff
+    Assert-That "turned off in the settings, the client connects without the layer" ($out -match "record_layer=false" -and $out -match "play_joined" -and $out -notmatch $cpEvent)
+    $out = Invoke-Scenario "turned-off-pinned" "localhost:25567" $cfgOff
+    Assert-That "turned off in the settings, a pinned server is not refused" ($out -match "play_joined" -and $out -notmatch $cpEvent)
+
+    # A server that offers only suites the player turned off is refused, never joined in plaintext.
+    $cfgSuites = Join-Path $work "cfg-suites"
+    Write-Utf8 (Join-Path $cfgSuites "cryptpacket.json") '{"suites":["noise-nx-25519-chachapoly-sha256"]}'
+    Write-Utf8 (Join-Path $pluginDir "config.toml") "suites = [`"noise-nxhfs-25519+mlkem768-chachapoly-sha256`"]`n"
+    Start-Proxy
+    $out = Invoke-Scenario "suite-turned-off" "localhost:25565" $cfgSuites
+    Assert-That "a server offering only turned-off suites is refused" ($out -match "event=handshake_failed reason=SUITE_DISABLED" -and $out -notmatch "play_joined")
+    Write-Utf8 (Join-Path $pluginDir "config.toml") "require-encryption = false`n"
+    Start-Proxy
+
     $out = Invoke-Scenario "disabled" "localhost:25565" (Join-Path $work "cfg-disabled") @("-Dcryptpacket.disabled=true")
     Assert-That "client without the handshake falls back" ($out -match "CRYPTPACKET_RESULT disabled" -and $out -match "record_layer=false" -and $out -match "play_joined")
 
@@ -159,8 +186,15 @@ try {
     $joinsAfter = Get-JoinCount
     Write-Host "  [hello-guard] Mojang joins before=$joins after=$joinsAfter"
     Assert-That "downgrade is refused before the Mojang join" ($out -match "event=downgrade_refused server=localhost:25565" -and $out -notmatch "login_finished" -and $out -notmatch "play_joined" -and $joinsAfter -eq $joins)
+    $out = Invoke-Scenario "allow-once-online" "localhost:25565" $cfg $once
+    Assert-That "allowing also passes the check made before the Mojang join" ($out -match "once joined record_layer=false" -and $out -match "once joined_again record_layer=false" -and (Get-JoinCount) -gt $joinsAfter)
 
+    # The same key comes back: encryption resumes without asking, and the remembered choice is dropped.
     Write-Utf8 (Join-Path $pluginDir "config.toml") "require-encryption = false`n"
+    Start-Proxy
+    $out = Invoke-Scenario "encrypts-again" "localhost:25565" $cfg
+    Assert-That "a server that encrypts again is protected again" ($out -match "event=plaintext_forgotten server=localhost:25565" -and $out -match "record_layer=true" -and $out -match "play_joined" -and $out -notmatch $cpEvent -and (Get-Content $trustFile -Raw) -notmatch '"plaintext"')
+
     Remove-Item (Join-Path $pluginDir "keys") -Recurse -Force
     Start-Proxy
     $joins = Get-JoinCount

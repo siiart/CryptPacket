@@ -23,7 +23,8 @@ The mod needs Fabric Loader 0.20.1 or newer and Fabric API. Server plugins need 
 
 1. Put the jar that matches your Minecraft version in `mods/`.
 2. Join a server that runs CryptPacket. Its key fingerprint is pinned the first time, and the F3 screen shows `CryptPacket: encrypted (<suite>)`.
-3. If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced.
+3. If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced. If a pinned server stops encrypting, the connection is refused too; "Join without encryption..." on that screen lets you in behind a warning, and after that you are not asked again until the server encrypts again.
+4. Optionally, open the settings with the "CryptPacket" button on the server list (or from Mod Menu, if you have it): turn encryption off, or choose which key exchanges to accept (X25519+ML-KEM-768, X25519). The server's order decides which accepted suite is used. A server that offers only suites you turned off is refused.
 
 Pins are stored in `config/cryptpacket/trust.json`.
 
@@ -54,7 +55,7 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 - It runs in the login phase, with login plugin messages (`cryptpacket:hello`, `cryptpacket:handshake`). The server software itself never sees it; once it is done, every packet is sealed in a record.
 - The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one key for all suites, so adding a suite does not ask players to approve anything.
 - A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
-- A pinned server that stops encrypting is refused by the client, so downgrading is not silent.
+- A pinned server that stops encrypting is refused by the client, so downgrading is not silent. Only the player can allow it, and the choice ends when the server encrypts again.
 - Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
 
 ## Limits
@@ -146,14 +147,21 @@ Client-side only. Pick the jar that matches the client's Minecraft version (see 
 
 **Changed key**: the "Trust the new key..." button stays available for 10 minutes after the refusal. After you accept, the same button reconnects with the server-list entry that was refused (it is disabled when the connection had no entry; use the server list then). The same button appears when a pinned server uses a suite you have no pin for and presents a different key; the dialog then shows no pinned key for that suite. Approving a key drops the server's other pins, so the replaced key is not accepted under any suite.
 
+**Server stopped encrypting**: a pinned server that does not encrypt is refused, and the disconnect screen offers "Join without encryption...". After a warning it reconnects with the same server-list entry. Once that join succeeds, the choice is saved in `trust.json` (the `plaintext` list) and the server is joined without asking, so a server that removed CryptPacket does not keep prompting. The pin is kept: when the server offers CryptPacket again the choice is dropped, the same key is accepted as before and a different one needs approval. A stripped layer looks the same as a server that removed CryptPacket, and an attacker who stays on the path is not reported again, so use the button only when you believe the server really stopped using it. To be asked again before then, remove the address from the `plaintext` list. The button is not shown when the trust data is unreadable or the connection had no server-list entry.
+
+**Settings**: the "CryptPacket" button in the top right corner of the server list opens them, and so does the mod's entry in [Mod Menu](https://modrinth.com/mod/modmenu) when that is installed (it is not required). There are two kinds of switches, saved to `config/cryptpacket.json` when you leave the screen and used from the next connection:
+
+- **Encryption**: off makes the client behave as if the mod were not installed. Servers that require encryption refuse it, and pinned servers are no longer refused when they do not encrypt. Turning it off asks for a confirmation. Pins are kept.
+- **Key exchange**: X25519+ML-KEM-768 and X25519, each switching both of its ciphers (ChaCha20-Poly1305 and AES-256-GCM); at least one stays on. To accept only one cipher, edit the file; the screen then shows `partly`. The order is the server's: the client takes the first offered suite that it accepts. If a server offers suites this version knows but all of them are off, the connection is refused with their names. If it offers only suites unknown to this version, an unpinned server is joined without CryptPacket encryption (the log says `event=unencrypted_fallback`) and a pinned one is refused.
+
 **Unreadable files**: if `trust.json` or `cryptpacket.json` cannot be read, connections are refused until the file is fixed. The files are never overwritten or treated as empty. Connections to this machine (singleplayer and loopback addresses such as `localhost`) are still allowed, without encryption; LAN addresses are refused like any other server.
 
-**Debug screen**: F3 shows `CryptPacket: encrypted (<suite>)` or `CryptPacket: not encrypted` in the left column, below the version line. Singleplayer worlds show nothing. The line is added by a mixin that is not required: if a Minecraft release changes that part of the debug screen, only the line is lost.
+**Debug screen**: F3 shows `CryptPacket: encrypted (<suite>)`, `CryptPacket: not encrypted` or, when it was turned off in the settings, `CryptPacket: off` in the left column, below the version line. Singleplayer worlds show nothing. The line is added by a mixin that is not required: if a Minecraft release changes that part of the debug screen, only the line is lost.
 
-**Options**: `config/cryptpacket.json` is optional (these are the defaults):
+**Options file**: `config/cryptpacket.json` is optional; the settings screen writes it, or you can by hand while the game is closed (these are the defaults):
 
 ```json
-{"trustOnFirstUse": true, "suites": ["noise-nxhfs-25519+mlkem768-chachapoly-sha256", "noise-nxhfs-25519+mlkem768-aesgcm-sha256", "noise-nx-25519-chachapoly-sha256", "noise-nx-25519-aesgcm-sha256"]}
+{"enabled": true, "trustOnFirstUse": true, "suites": ["noise-nxhfs-25519+mlkem768-chachapoly-sha256", "noise-nxhfs-25519+mlkem768-aesgcm-sha256", "noise-nx-25519-chachapoly-sha256", "noise-nx-25519-aesgcm-sha256"]}
 ```
 
 With `trustOnFirstUse` set to `false`, unknown servers are not pinned automatically; add the fingerprint to `trust.json` yourself before connecting (one suite is enough, the same key is then accepted for the others):
@@ -174,12 +182,13 @@ All of these ran on a real client against the Docker stack with a fake session s
 
 Run with the current suites:
 
-- Full check (the 16 checks of `integration/verify-fabric.ps1`): the `+1.21` jar on Minecraft 1.21.8 in a production-like runtime, that is the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar). It includes that the hybrid suite is negotiated by default, and that a client which pinned a server's classical suite accepts the hybrid one without asking.
+- Full check (the 23 checks of `integration/verify-fabric.ps1`): the `+1.21` jar on Minecraft 1.21.8 in a production-like runtime, that is the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar), and the `+26` code on 26.3, on a development client. It includes that the hybrid suite is negotiated by default, and that a client which pinned a server's classical suite accepts the hybrid one without asking. It also covers turning CryptPacket off in the settings, a server that offers only suites turned off there, and "Join without encryption..." on both refusal paths (before and after the Mojang join): declining the warning, joining, joining again without being asked, and protection returning once the server encrypts again. Its screens were checked by screenshot in Japanese on 1.21.8 and in English on 26.3.
 - Short check (`integration/smoke-fabric.ps1`: the client starts, negotiates the hybrid suite and joins the world through the proxy), production-like runtime: the `+26` jar on 26.1 and 26.3.
+- Settings screen, production-like runtime: on every release from 1.21 through 1.21.11 and on 26.1, 26.1.1, 26.1.2, 26.2 and 26.3, the development harness opened it from the server list button, switched a key exchange and the encryption off (through the confirmation), saved and returned, and took screenshots. No widgets overlapped. Opening it through Mod Menu was checked on 1.21, 1.21.11, 26.1 and 26.3, and the Japanese texts on 1.21. The harness runs the buttons' actions; no real mouse clicks or window resizing were involved.
 
 Run with builds from before the hybrid suites, and not repeated since:
 
-- Full check (13 checks at the time) of the `+1.21` jar on 1.21.4 (Velocity 3.4.0) and 1.21.11 (Velocity 4.3.1), production-like runtime, and of the `+26` jar on 26.1 and 26.3, on development clients. The 26.3 production-like client crashed at startup on the test machine in about half of the launches, with and without CryptPacket (native access violations), so the full check could not be run to completion in that mode; every scenario that did start passed.
+- Full check (13 checks at the time) of the `+1.21` jar on 1.21.4 (Velocity 3.4.0) and 1.21.11 (Velocity 4.3.1), production-like runtime, and of the `+26` jar on 26.1, on a development client. The 26.3 production-like client crashed at startup on the test machine in about half of the launches, with and without CryptPacket (native access violations), so the full check could not be run to completion in that mode; every scenario that did start passed.
 - Short check of the `+1.21` jar on every release from 1.21 through 1.21.10 (1.21, 1.21.1 to 1.21.7, 1.21.9 and 1.21.10), which together with the full checks covers 1.21 through 1.21.11, and of the `+26` jar on 26.1.1, 26.1.2 and 26.2 (one jar compiled against 26.1).
 - A client without any mod (Fabric Loader only) joins a proxy that has the plugin installed: checked on 1.21.8 (`smoke-fabric.ps1 -Mode vanilla`).
 - Approving a changed key and the automatic reconnect were clicked through by hand on 26.3 and 1.21.11, and cancelling the countdown by leaving the screen on 26.3.
@@ -220,6 +229,7 @@ Run with a build from before the hybrid suites, and not repeated since:
   - `-McVersion`: Minecraft version of the client and the backend server (default: 26.3; always set it for the 1.21.x jar).
   - `-Task`: Gradle task that launches the client (default `runClient`; `runProductionClient` runs a prebuilt jar in a production-like runtime).
   - `-GradleArgs`: extra Gradle arguments.
+- The settings screen is walked through by the same development harness: build a jar with `-PwithHarness=true`, then run `runProductionClient` with `-Dcryptpacket.uiTest=true -Dcryptpacket.configDir=<dir> -PprodJar=<jar>` (add `-PwithModMenu=true` to include Mod Menu). Screenshots go to the run directory's `screenshots`.
 - `integration/smoke-fabric.ps1` is the short version: one client launch per Minecraft version (`-Versions`), either with the harness jar (`-Mode mod`: encrypts and joins) or with no mod at all (`-Mode vanilla`: joins the world). It builds the harness jars itself.
 - Both scripts and `verify-velocity.ps1` run against Velocity 4.x by default. For Velocity 3.x set `PROXY_DIR=proxy-v3` and `VELOCITY_VERSION=3.4.0-SNAPSHOT` in the environment (a proxy directory next to `integration/docker/proxy`, with its `lobby` server set to `minecraft:25565`).
 

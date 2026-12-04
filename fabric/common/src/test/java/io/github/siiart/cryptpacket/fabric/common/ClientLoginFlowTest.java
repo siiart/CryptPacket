@@ -46,6 +46,13 @@ class ClientLoginFlowTest {
         return new ServerNegotiator(registry, List.of(offered), suite -> identity);
     }
 
+    // A server newer than this client: it offers only a suite the client's registry does not have.
+    private ServerNegotiator newerServer() {
+        String unknown = "noise-nx-test-future";
+        return new ServerNegotiator(SuiteRegistry.of(new NoiseNxSuite(unknown)), List.of(unknown),
+                suite -> identity);
+    }
+
     private ClientLoginFlow flow(boolean tofu, String... accepted) {
         return new ClientLoginFlow(registry, new ClientPolicy(List.of(accepted), tofu), trust, SERVER_ID, approvals);
     }
@@ -68,17 +75,24 @@ class ClientLoginFlowTest {
     }
 
     @Test
-    void fallsBackToVanillaWhenNoSuiteMatchesAnUnpinnedServer() throws HandshakeException {
-        ServerNegotiator server = server(SUITE_B);
-        assertNull(flow(true, SUITE_A).onHello(server.hello()));
+    void fallsBackToVanillaWhenAnUnpinnedServerOffersOnlyUnknownSuites() throws HandshakeException {
+        assertNull(flow(true, SUITE_A).onHello(newerServer().hello()));
+    }
+
+    @Test
+    void refusesRatherThanConnectInPlaintextWhenTheOfferedSuitesAreTurnedOff() throws HandshakeException {
+        ClientLoginFlow flow = flow(true, SUITE_A);
+        byte[] hello = server(SUITE_B).hello();
+
+        HandshakeException e = assertThrows(HandshakeException.class, () -> flow.onHello(hello));
+        assertEquals(Reason.SUITE_DISABLED, e.reason());
     }
 
     @Test
     void refusesWhenNoSuiteMatchesAPinnedServer() throws HandshakeException {
         trust.pinIfAbsent(SERVER_ID, SUITE_A, "SHA256:pinned");
-        ServerNegotiator server = server(SUITE_B);
         ClientLoginFlow flow = flow(true, SUITE_A);
-        byte[] hello = server.hello();
+        byte[] hello = newerServer().hello();
 
         HandshakeException e = assertThrows(HandshakeException.class, () -> flow.onHello(hello));
         assertEquals(Reason.NO_COMMON_SUITE, e.reason());
@@ -114,7 +128,7 @@ class ClientLoginFlowTest {
         };
         ClientLoginFlow flow = new ClientLoginFlow(registry, new ClientPolicy(List.of(SUITE_A), true), unreadable,
                 SERVER_ID, approvals);
-        byte[] hello = server(SUITE_B).hello();
+        byte[] hello = newerServer().hello();
 
         HandshakeException e = assertThrows(HandshakeException.class, () -> flow.onHello(hello));
         assertEquals(Reason.NO_COMMON_SUITE, e.reason());

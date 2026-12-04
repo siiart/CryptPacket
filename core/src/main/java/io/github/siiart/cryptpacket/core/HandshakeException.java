@@ -6,6 +6,8 @@ public final class HandshakeException extends Exception {
     public enum Reason {
         UNSUPPORTED_VERSION,
         NO_COMMON_SUITE,
+        /** The server offers suites this client knows, but its settings allow none of them. */
+        SUITE_DISABLED,
         BAD_MESSAGE,
         PROTOCOL_VIOLATION,
         KEY_CHANGED,

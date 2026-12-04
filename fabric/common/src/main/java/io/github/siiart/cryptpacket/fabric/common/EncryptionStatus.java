@@ -20,6 +20,9 @@ public final class EncryptionStatus {
         if (channel == null || channel.remoteAddress() instanceof LocalAddress) {
             return Optional.empty();
         }
+        if (ConnectionSwitch.isOff(channel)) {
+            return Optional.of("CryptPacket: " + GRAY + "off" + RESET);
+        }
         if (channel.pipeline().get(RecordLayer.DECODER_NAME) == null) {
             return Optional.of("CryptPacket: " + GRAY + "not encrypted" + RESET);
         }

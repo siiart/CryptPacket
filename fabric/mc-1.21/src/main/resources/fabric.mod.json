@@ -14,7 +14,8 @@
 	"description": "Authenticated encryption between Minecraft clients and the proxy.",
 	"environment": "client",
 	"entrypoints": {
-		"client": ["io.github.siiart.cryptpacket.fabric.CryptPacketClient"]
+		"client": ["io.github.siiart.cryptpacket.fabric.CryptPacketClient"],
+		"modmenu": ["io.github.siiart.cryptpacket.fabric.ModMenuIntegration"]
 	},
 	"mixins": [
 		{ "config": "cryptpacket.mixins.json", "environment": "client" }
@@ -24,5 +25,8 @@
 		"minecraft": ">=1.21 <1.22",
 		"java": ">=21",
 		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
 	}
 }

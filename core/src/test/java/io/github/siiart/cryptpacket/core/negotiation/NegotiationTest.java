@@ -88,10 +88,20 @@ class NegotiationTest {
     }
 
     @Test
-    void failsWithoutCommonSuite() {
+    void namesTheSuitesTheClientHasTurnedOff() {
         HandshakeException e = assertThrows(HandshakeException.class,
                 () -> run(server(List.of(SUITE_A), identity), client(List.of(SUITE_B), true, new InMemoryTrustStore()),
                         h -> h));
+        assertEquals(Reason.SUITE_DISABLED, e.reason());
+        assertTrue(e.getMessage().contains(SUITE_A), e.getMessage());
+    }
+
+    @Test
+    void failsWithoutCommonSuiteWhenTheClientKnowsNoneOfTheOffer() {
+        ClientNegotiator client = new ClientNegotiator(SuiteRegistry.of(new NoiseNxSuite(SUITE_B)),
+                new ClientPolicy(List.of(SUITE_B), true), new InMemoryTrustStore(), SERVER_ID);
+        HandshakeException e = assertThrows(HandshakeException.class,
+                () -> client.onHello(server(List.of(SUITE_A), identity).hello()));
         assertEquals(Reason.NO_COMMON_SUITE, e.reason());
     }
 

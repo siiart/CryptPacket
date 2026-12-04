@@ -30,7 +30,17 @@ def prodJar = providers.gradleProperty('prodJar').getOrNull()
 def noMods = providers.gradleProperty('noMods').map { it.toBoolean() }.getOrElse(false)
 def quickPlay = providers.gradleProperty('quickPlay').getOrNull()
 
-def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir', 'keepOpen'].collectEntries {
+def withModMenu = providers.gradleProperty('withModMenu').map { it.toBoolean() }.getOrElse(false)
+// -PwithModMenu=true adds Mod Menu to runProductionClient, to check the entry it opens the settings from.
+def modMenu = [
+	'26.1'  : '18.0.2',
+	'26.1.1': '18.0.2',
+	'26.1.2': '18.0.2',
+	'26.2'  : '20.0.4',
+	'26.3'  : '21.0.2',
+]
+
+def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir', 'keepOpen', 'uiTest', 'allowOnce'].collectEntries {
 	[it, System.getProperty("cryptpacket.${it}")]
 }.findAll { it.value != null }
 
@@ -51,12 +61,25 @@ loom.runs.configureEach { run ->
 }
 
 sourceSets.main.java.srcDir('../shared-src/java')
+sourceSets.main.resources.srcDir('../shared-src/resources')
+
+// Mod Menu is only compiled against: the mod offers its settings there when a player has it installed.
+repositories {
+	maven {
+		url = 'https://maven.terraformersmc.com/releases/'
+		content { includeGroup 'com.terraformersmc' }
+	}
+}
 
 dependencies {
 	minecraft "com.mojang:minecraft:${mc}"
 	implementation 'net.fabricmc:fabric-loader:0.20.1'
+	compileOnly('com.terraformersmc:modmenu:18.0.2') { transitive = false }
 	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApi[mc]}"
 	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${fabricApi[mc]}"
+	if (withModMenu) {
+		productionRuntimeMods "com.terraformersmc:modmenu:${modMenu[mc]}"
+	}
 
 	implementation project(':fabric:common')
 	implementation project(':core')

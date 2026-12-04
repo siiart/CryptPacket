@@ -48,6 +48,14 @@ class EncryptionStatusTest {
     }
 
     @Test
+    void saysWhenCryptPacketIsTurnedOff() {
+        EmbeddedChannel channel = new EmbeddedChannel();
+        ConnectionSwitch.decide(channel, false);
+        String line = EncryptionStatus.line(channel).orElseThrow();
+        assertTrue(line.contains("off"), line);
+    }
+
+    @Test
     void staysSilentForTheIntegratedServer() {
         EmbeddedChannel local = new EmbeddedChannel() {
             @Override
