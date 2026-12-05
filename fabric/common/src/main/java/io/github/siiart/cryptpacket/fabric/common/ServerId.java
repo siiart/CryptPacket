@@ -17,8 +17,13 @@ public final class ServerId {
         if (!(address instanceof InetSocketAddress inet)) {
             throw new IllegalArgumentException("not an internet address: " + address);
         }
-        String host = inet.getHostString();
-        return normalize((host.indexOf(':') >= 0 ? "[" + host + "]" : host) + ":" + inet.getPort());
+        return of(inet.getHostString(), inet.getPort());
+    }
+
+    /** Identity for a host and port given separately; an IPv6 address may come with or without brackets. */
+    public static String of(String host, int port) {
+        boolean bare = host.indexOf(':') >= 0 && !host.startsWith("[");
+        return normalize((bare ? "[" + host + "]" : host) + ":" + port);
     }
 
     public static String normalize(String address) {

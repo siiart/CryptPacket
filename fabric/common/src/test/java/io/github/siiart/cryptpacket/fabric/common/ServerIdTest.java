@@ -67,6 +67,13 @@ class ServerIdTest {
     }
 
     @Test
+    void aHostAndPortGetTheSameIdAsTheTypedAddress() {
+        assertEquals(ServerId.normalize("play.example.com:25566"), ServerId.of("Play.Example.com.", 25566));
+        assertEquals("[::1]:25566", ServerId.of("::1", 25566));
+        assertEquals("[::1]:25566", ServerId.of("[::1]", 25566));
+    }
+
+    @Test
     void rejectsInvalidInput() {
         assertThrows(IllegalArgumentException.class, () -> ServerId.normalize(""));
         assertThrows(IllegalArgumentException.class, () -> ServerId.normalize("host:abc"));

@@ -160,7 +160,7 @@ class ClientLoginFlowTest {
         HandshakeException e = assertThrows(HandshakeException.class, () -> flow.onHandshake(query2, channel));
 
         assertEquals(Reason.KEY_CHANGED, e.reason());
-        PendingApproval.Request request = approvals.peek().orElseThrow();
+        PendingApproval.Request request = approvals.take().orElseThrow();
         assertEquals(SERVER_ID, request.serverId());
         assertEquals("SHA256:somethingelse", request.pinnedFingerprint());
         assertNull(channel.pipeline().get(RecordLayer.DECODER_NAME));

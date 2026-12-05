@@ -9,6 +9,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
@@ -73,7 +74,7 @@ public final class PlaintextTest {
             }
             case 4 -> {
                 if (inWorld(client, screen)) {
-                    logJoined(client, "joined");
+                    logJoined(client, "once joined");
                     client.getConnection().getConnection().disconnect(Component.literal("harness leaving"));
                     step++;
                 }
@@ -93,7 +94,7 @@ public final class PlaintextTest {
                     step++;
                     client.stop();
                 } else if (inWorld(client, screen)) {
-                    logJoined(client, "joined_again");
+                    logJoined(client, "once joined_again");
                     step++;
                     client.stop();
                 }
@@ -103,14 +104,16 @@ public final class PlaintextTest {
         }
     }
 
-    private static boolean inWorld(Minecraft client, Screen screen) {
-        return client.level != null && client.getConnection() != null && screen == null;
+    // The pause screen opens by itself when the window is not in front; the player is still in the world.
+    static boolean inWorld(Minecraft client, Screen screen) {
+        return client.level != null && client.getConnection() != null
+                && (screen == null || screen instanceof PauseScreen);
     }
 
-    private static void logJoined(Minecraft client, String name) {
+    static void logJoined(Minecraft client, String name) {
         var connection = client.getConnection().getConnection();
         var channel = ((ConnectionAccessor) (Object) connection).cryptpacket$channel();
-        LOG.info("CRYPTPACKET_RESULT once {} record_layer={}", name,
+        LOG.info("CRYPTPACKET_RESULT {} record_layer={}", name,
                 channel.pipeline().get("cryptpacket-decoder") != null);
     }
 

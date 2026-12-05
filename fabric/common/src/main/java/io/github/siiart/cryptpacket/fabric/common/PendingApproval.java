@@ -17,6 +17,7 @@ public final class PendingApproval {
     private final LongSupplier clock;
     private Request request;
     private long offeredAt;
+    private boolean shown;
 
     public PendingApproval(LongSupplier clock) {
         this.clock = clock;
@@ -26,14 +27,24 @@ public final class PendingApproval {
         request = new Request(change.serverId(), change.suiteId(), change.pinnedFingerprint(),
                 change.presentedFingerprint());
         offeredAt = clock.getAsLong();
+        shown = false;
     }
 
-    /** The request to offer now; empty once {@link #OFFER_NANOS} have passed since it was made. */
-    public synchronized Optional<Request> peek() {
-        if (request != null && clock.getAsLong() - offeredAt > OFFER_NANOS) {
+    /**
+     * The request to offer on the disconnect screen being opened. Each key change is handed out once, so that a later,
+     * unrelated disconnect does not offer it again; empty too once {@link #OFFER_NANOS} have passed since it was made.
+     */
+    public synchronized Optional<Request> take() {
+        if (request == null || shown || clock.getAsLong() - offeredAt > OFFER_NANOS) {
             return Optional.empty();
         }
-        return Optional.ofNullable(request);
+        shown = true;
+        return Optional.of(request);
+    }
+
+    /** A new login starts: a key change that was never shown belongs to an earlier connection. */
+    public synchronized void begin() {
+        shown = true;
     }
 
     /**

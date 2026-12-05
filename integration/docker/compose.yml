@@ -23,6 +23,8 @@ services:
       EULA: "TRUE"
       VERSION: "${MC_VERSION:-26.3}"
       ONLINE_MODE: "FALSE"
+      # So that a client can be transferred straight to this server.
+      ACCEPTS_TRANSFERS: "TRUE"
       MODE: creative
       LEVEL_TYPE: flat
       SPAWN_PROTECTION: "0"

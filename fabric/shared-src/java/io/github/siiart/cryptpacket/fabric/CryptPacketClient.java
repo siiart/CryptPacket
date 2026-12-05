@@ -7,6 +7,7 @@ import io.github.siiart.cryptpacket.fabric.common.ConnectionSwitch;
 import io.github.siiart.cryptpacket.fabric.common.DowngradeGuard;
 import io.github.siiart.cryptpacket.fabric.common.LocalPeer;
 import io.github.siiart.cryptpacket.fabric.common.ServerId;
+import io.github.siiart.cryptpacket.fabric.common.TransferTarget;
 import io.github.siiart.cryptpacket.fabric.mixin.CommonListenerAccessor;
 import io.github.siiart.cryptpacket.fabric.mixin.ConnectionAccessor;
 import io.github.siiart.cryptpacket.fabric.mixin.HandshakeListenerAccessor;
@@ -53,7 +54,9 @@ public final class CryptPacketClient implements ClientModInitializer {
         ClientLoginConnectionEvents.INIT.register((handler, client) -> {
             Channel channel = channelOf(((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection());
             ConnectionSwitch.decide(channel, runtime.config().enabled());
+            runtime.transfers().begin(channel);
             runtime.plaintext().begin(serverId(handler), channel);
+            runtime.approvals().begin();
             if (!ConnectionSwitch.isOff(channel)) {
                 FLOWS.put(handler, runtime.newFlow(serverId(handler)));
             }
@@ -74,6 +77,9 @@ public final class CryptPacketClient implements ClientModInitializer {
         }
         if (Boolean.getBoolean("cryptpacket.allowOnce")) {
             installHarness("PlaintextTest");
+        }
+        if (Boolean.getBoolean("cryptpacket.approvalTest")) {
+            installHarness("ApprovalTest");
         }
     }
 
@@ -133,7 +139,7 @@ public final class CryptPacketClient implements ClientModInitializer {
         refusal.ifPresent(refused -> {
             LOG.warn("event=downgrade_refused server={} reason={}", serverId, refused.message());
             if (refused.mayBeAllowed()) {
-                PlaintextScreens.offer(runtime, serverId, server);
+                PlaintextScreens.offer(runtime, serverId, entryFor(connection, server));
             }
             connection.disconnect(Component.literal("CryptPacket: " + refused.message()));
         });
@@ -166,7 +172,7 @@ public final class CryptPacketClient implements ClientModInitializer {
             }
             return CompletableFuture.completedFuture(reply == null ? null : wrap(reply));
         } catch (HandshakeException e) {
-            return fail(connection, e, serverDataOf(handler));
+            return fail(connection, e, entryFor(connection, serverDataOf(handler)));
         }
     }
 
@@ -180,7 +186,7 @@ public final class CryptPacketClient implements ClientModInitializer {
         try {
             return CompletableFuture.completedFuture(wrap(flow.onHandshake(read(buf), channelOf(connection))));
         } catch (HandshakeException e) {
-            return fail(connection, e, serverDataOf(handler));
+            return fail(connection, e, entryFor(connection, serverDataOf(handler)));
         }
     }
 
@@ -224,11 +230,20 @@ public final class CryptPacketClient implements ClientModInitializer {
     }
 
     private static String idOf(ServerData data, Connection connection) {
+        Optional<String> transferred = TransferTarget.of(channelOf(connection));
+        if (transferred.isPresent()) {
+            return transferred.get();
+        }
         try {
             return data != null ? ServerId.normalize(data.ip) : ServerId.of(connection.getRemoteAddress());
         } catch (IllegalArgumentException e) {
             return String.valueOf(connection.getRemoteAddress());
         }
+    }
+
+    // After a transfer the server-list entry leads to the sender, so there is nothing to reconnect with.
+    private static ServerData entryFor(Connection connection, ServerData server) {
+        return TransferTarget.of(channelOf(connection)).isPresent() ? null : server;
     }
 
     private static boolean isLocal(Connection connection) {

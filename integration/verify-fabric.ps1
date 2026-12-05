@@ -62,7 +62,18 @@ function Stop-Client {
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 
-function Invoke-Scenario([string]$name, [string]$target, [string]$configDir, [string[]]$extra = @()) {
+function Wait-ClientLog([string]$log, [string]$pattern, [int]$count) {
+    for ($i = 0; $i -lt $ScenarioTimeoutSeconds; $i++) {
+        $text = "$(Get-Content $log -Raw -ErrorAction SilentlyContinue)"
+        if ([regex]::Matches($text, $pattern).Count -ge $count) { return }
+        Start-Sleep -Seconds 1
+    }
+    Write-Host "  the client log did not show $pattern $count time(s)"
+}
+
+# $during runs while the client is open (it needs keepOpen) and gets the log file; the client is stopped after it.
+function Invoke-Scenario([string]$name, [string]$target, [string]$configDir, [string[]]$extra = @(),
+    [scriptblock]$during = $null) {
     $ErrorActionPreference = "Continue"
     Stop-Client
     $log = Join-Path $work "$name.log"
@@ -70,6 +81,10 @@ function Invoke-Scenario([string]$name, [string]$target, [string]$configDir, [st
         "`"-Dcryptpacket.configDir=$configDir`"") + $runArgs + $extra
     $command = "gradle " + ($gradleArgs -join " ") + " > `"$log`" 2>&1"
     $process = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", $command -WindowStyle Hidden -PassThru
+    if ($during) {
+        & $during $log
+        Stop-Client
+    }
     if (-not $process.WaitForExit($ScenarioTimeoutSeconds * 1000)) {
         Write-Host "  $name timed out after $ScenarioTimeoutSeconds s"
         Stop-Client
@@ -140,6 +155,23 @@ try {
 
     $out = Invoke-Scenario "vanilla-server" "localhost:25567" (Join-Path $work "cfg-vanilla")
     Assert-That "non-CryptPacket server works without a layer" ($out -match "record_layer=false" -and $out -match "play_joined" -and $out -notmatch $cpEvent)
+
+    # A transfer keeps the sender's server-list entry, but the key belongs to the address the player is sent to.
+    $transfer = {
+        param($log)
+        Wait-ClientLog $log "CRYPTPACKET_RESULT play_joined" 1
+        & { $ErrorActionPreference = "Continue"
+            docker compose -f $compose exec -T minecraft rcon-cli transfer localhost 25567 "@a" 2>&1 | Out-Null }
+        Wait-ClientLog $log "CRYPTPACKET_RESULT play_joined|event=downgrade_refused" 2
+        Start-Sleep -Seconds 3
+    }
+    $keepOpen = @("-Dcryptpacket.keepOpen=true")
+    $out = Invoke-Scenario "transfer" "localhost:25565" (Join-Path $work "cfg-transfer") $keepOpen $transfer
+    Assert-That "a transfer to another server is not held to the sender's key" ([regex]::Matches($out, "CRYPTPACKET_RESULT play_joined").Count -eq 2 -and $out -notmatch $cpEvent)
+    $cfgTransferPinned = Join-Path $work "cfg-transfer-pinned"
+    Write-Utf8 (Join-Path $cfgTransferPinned "cryptpacket\trust.json") '{"version":1,"servers":{"localhost:25567":{"noise-nx-25519-chachapoly-sha256":"SHA256:bogus"}}}'
+    $out = Invoke-Scenario "transfer-pinned" "localhost:25565" $cfgTransferPinned $keepOpen $transfer
+    Assert-That "a transfer is held to the pin of the address it names" ($out -match "event=downgrade_refused server=localhost:25567" -and $out -notmatch "server=localhost:25565")
 
     $cfgDowngrade = Join-Path $work "cfg-downgrade"
     Write-Utf8 (Join-Path $cfgDowngrade "cryptpacket\trust.json") '{"version":1,"servers":{"localhost:25567":{"noise-nx-25519-chachapoly-sha256":"SHA256:bogus"}}}'
@@ -212,6 +244,12 @@ try {
 
     Remove-Item (Join-Path $pluginDir "keys") -Recurse -Force
     Start-Proxy
+    # An offer to trust a new key belongs to the refusal that made it, and a failure to save it must not crash.
+    $approval = @("-Dcryptpacket.approvalTest=true", "-Dcryptpacket.keepOpen=true", "-Dcryptpacket.pin=localhost:25565")
+    $out = Invoke-Scenario "approval" "localhost:25565" (Join-Path $work "cfg-approval") $approval
+    Assert-That "an unrelated disconnect screen does not offer the new key" ($out -match "approval refused widgets=.*Trust the new key" -and $out -match "approval unrelated widgets=(?!.*Trust the new key)" -and $out -match "approval refused_again widgets=.*has changed.*Trust the new key")
+    Assert-That "a key that cannot be saved can be approved again" ($out -match "event=approval_not_saved" -and $out -match "approval not_saved widgets=.*Could not save the key - see the log(?! \(inactive\))" -and $out -match "event=approval_accepted" -and $out -match "approval joined record_layer=true")
+
     $joins = Get-JoinCount
     $out = Invoke-Scenario "key-changed" "localhost:25565" $cfg
     Assert-That "a changed key is refused with approval offered" ($out -match "event=handshake_failed reason=KEY_CHANGED" -and $out -match "event=approval_offered server=localhost:25565" -and $out -match "approval_button=true" -and $out -notmatch "play_joined" -and (Get-JoinCount) -eq $joins)

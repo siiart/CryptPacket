@@ -16,6 +16,7 @@ public final class ClientRuntime {
     private final FileTrustStore trust;
     private final PendingApproval approvals = new PendingApproval(System::nanoTime);
     private final PlaintextPermit plaintext = new PlaintextPermit();
+    private final TransferTarget transfers = new TransferTarget();
     private final DowngradeGuard guard;
     private final String blocked;
     private volatile ClientConfig config;
@@ -83,5 +84,9 @@ public final class ClientRuntime {
 
     public PlaintextPermit plaintext() {
         return plaintext;
+    }
+
+    public TransferTarget transfers() {
+        return transfers;
     }
 }

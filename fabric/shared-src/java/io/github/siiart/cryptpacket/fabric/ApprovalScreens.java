@@ -67,6 +67,7 @@ final class ApprovalScreens {
             if (screen instanceof DisconnectedScreen || screen instanceof JoinMultiplayerScreen
                     || screen instanceof TitleScreen) {
                 runtime.plaintext().revoke();
+                runtime.transfers().forget();
             }
             if (!(screen instanceof DisconnectedScreen)) {
                 cancelCountdown(screen);
@@ -85,7 +86,7 @@ final class ApprovalScreens {
                 return;
             }
             current = null;
-            runtime.approvals().peek().ifPresent(request -> current = add(client, screen, runtime, request));
+            runtime.approvals().take().ifPresent(request -> current = add(client, screen, runtime, request));
         });
         // Resizing the window does not rebuild this screen, and per-screen events are reset on every init.
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -164,17 +165,31 @@ final class ApprovalScreens {
                 + "\nAccept only if the server operator published the presented fingerprint.");
         return new ConfirmScreen(accepted -> {
             if (accepted) {
-                if (runtime.approvals().approve(request, runtime.trust())) {
-                    LOG.info("event=approval_accepted server={}", request.serverId());
-                    trusted(offer);
-                } else {
-                    LOG.warn("event=approval_superseded server={}", request.serverId());
-                    offer.button.setMessage(Component.literal("Not applied - a newer key change arrived"));
-                    offer.button.active = false;
-                }
+                approve(runtime, offer);
             }
             McCompat.showScreen(client, parent);
         }, Component.literal("Trust the new server key?"), message);
+    }
+
+    private static void approve(ClientRuntime runtime, Offer offer) {
+        PendingApproval.Request request = offer.request;
+        boolean applied;
+        try {
+            applied = runtime.approvals().approve(request, runtime.trust());
+        } catch (RuntimeException e) {
+            // Nothing was approved; the button stays usable for when the trust file can be written again.
+            LOG.warn("event=approval_not_saved server={}", request.serverId(), e);
+            offer.button.setMessage(Component.literal("Could not save the key - see the log"));
+            return;
+        }
+        if (applied) {
+            LOG.info("event=approval_accepted server={}", request.serverId());
+            trusted(offer);
+        } else {
+            LOG.warn("event=approval_superseded server={}", request.serverId());
+            offer.button.setMessage(Component.literal("Not applied - a newer key change arrived"));
+            offer.button.active = false;
+        }
     }
 
     private static void trusted(Offer offer) {
