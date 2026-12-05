@@ -11,7 +11,7 @@
 		"sources": "https://github.com/siiart/CryptPacket",
 		"issues": "https://github.com/siiart/CryptPacket/issues"
 	},
-	"description": "Authenticated encryption between Minecraft clients and the proxy.",
+	"description": "Authenticated encryption between Minecraft Java clients and servers.",
 	"environment": "client",
 	"entrypoints": {
 		"client": ["io.github.siiart.cryptpacket.fabric.CryptPacketClient"],

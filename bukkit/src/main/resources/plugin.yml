@@ -2,7 +2,7 @@ name: CryptPacket
 version: '${version}'
 main: io.github.siiart.cryptpacket.bukkit.CryptPacketPlugin
 api-version: '1.13'
-description: Authenticated encryption between Minecraft clients and the server
+description: Authenticated encryption between Minecraft Java clients and servers
 author: siiart
 folia-supported: true
 load: STARTUP
