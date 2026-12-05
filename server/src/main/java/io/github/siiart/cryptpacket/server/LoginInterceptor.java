@@ -53,6 +53,7 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     private static final int NEXT_STATE_LOGIN = 2;
     private static final int NEXT_STATE_TRANSFER = 3;
     private static final int LEGACY_PING = 0xFE;
+    private static final int LEGACY_PING_PLUGIN_MESSAGE = 0xFA;
     private static final long INCOMPLETE = -1;
     private static final long INVALID = -2;
     private static final byte[] PROXY_V1_SIGNATURE = "PROXY ".getBytes(StandardCharsets.US_ASCII);
@@ -67,7 +68,8 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     private static final String SENDER_NAME = "cryptpacket-proxy-sender";
     private static final AttributeKey<String> SENDER = AttributeKey.valueOf(SENDER_NAME);
 
-    private enum State { HANDSHAKE, LOGIN_START, NEGOTIATING, DONE }
+    /** LEGACY_PING: the server has what may be a short legacy ping, and nothing more may reach it. */
+    private enum State { HANDSHAKE, LOGIN_START, NEGOTIATING, LEGACY_PING, DONE }
 
     private final Supplier<ServerNegotiator> negotiators;
     private final boolean requireEncryption;
@@ -121,6 +123,11 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
             ctx.fireChannelRead(msg);
             return;
         }
+        if (state == State.LEGACY_PING) {
+            buffer.release();
+            refuseSilently(ctx, "data after a legacy ping");
+            return;
+        }
         try {
             cumulation.writeBytes(buffer);
         } finally {
@@ -139,7 +146,7 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
                 case HANDSHAKE -> readHandshake(ctx);
                 case LOGIN_START -> readLoginStart(ctx);
                 case NEGOTIATING -> readResponse();
-                case DONE -> false;
+                case LEGACY_PING, DONE -> false;
             };
             if (!progressed) {
                 return;
@@ -163,8 +170,7 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
             }
         }
         int start = cumulation.readerIndex();
-        if ((cumulation.getUnsignedByte(start)) == LEGACY_PING) {
-            passThrough(ctx);
+        if (cumulation.getUnsignedByte(start) == LEGACY_PING && handleLegacyPing(ctx)) {
             return false;
         }
         Frame frame = peekFrame();
@@ -202,6 +208,34 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
         held.writeBytes(cumulation, start, frame.total);
         cumulation.skipBytes(frame.total);
         state = State.LOGIN_START;
+        return true;
+    }
+
+    /**
+     * Deals with a first byte of FE; false if the bytes are not a legacy server list ping but the length of a frame,
+     * as FE 01 is for a Handshake of 254 bytes.
+     *
+     * <p>A ping of 1.6 is FE 01 FA, which no Handshake starts with. Older pings are FE or FE 01 and nothing else, which
+     * cannot be told from the start of such a frame. The server answers those as pings; when encryption is required,
+     * this handler stays and closes the connection if anything more arrives, so that nothing can complete a login.
+     */
+    private boolean handleLegacyPing(ChannelHandlerContext ctx) {
+        int start = cumulation.readerIndex();
+        int available = cumulation.readableBytes();
+        if (available >= 2 && cumulation.getUnsignedByte(start + 1) != 0x01) {
+            return false;
+        }
+        if (available >= 3) {
+            if (cumulation.getUnsignedByte(start + 2) != LEGACY_PING_PLUGIN_MESSAGE) {
+                return false;
+            }
+            passThrough(ctx);
+        } else if (requireEncryption) {
+            state = State.LEGACY_PING;
+            ctx.fireChannelRead(cumulation.readBytes(available));
+        } else {
+            passThrough(ctx);
+        }
         return true;
     }
 
@@ -453,21 +487,25 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     /** Bytes the parser does not understand: the server decides, unless encryption is required. */
     private void unrecognised(ChannelHandlerContext ctx, String detail) {
         if (requireEncryption) {
-            // The reason cannot be shown: the connection state is unknown to the client.
-            ByteBuf discard = held;
-            held = null;
-            release(discard);
-            state = State.DONE;
-            cancelTimeout();
-            ctx.close();
-            try {
-                listener.onOutcome(LoginNegotiation.Outcome.REJECTED, detail);
-            } catch (RuntimeException ignored) {
-                // see finish
-            }
+            refuseSilently(ctx, detail);
             return;
         }
         passThrough(ctx);
+    }
+
+    /** Closes without a reason: the connection state is unknown to the client, so none could be shown. */
+    private void refuseSilently(ChannelHandlerContext ctx, String detail) {
+        ByteBuf discard = held;
+        held = null;
+        release(discard);
+        state = State.DONE;
+        cancelTimeout();
+        ctx.close();
+        try {
+            listener.onOutcome(LoginNegotiation.Outcome.REJECTED, detail);
+        } catch (RuntimeException ignored) {
+            // see finish
+        }
     }
 
     /** Hands everything to the real server and steps aside. */

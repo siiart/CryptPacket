@@ -29,7 +29,8 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Minimal Minecraft login client for integration testing. Usage:
- * {@code HeadlessClient <host> <port> <username> <cryptpacket|inject|vanilla> [protocol]}.
+ * {@code HeadlessClient <host> <port> <username> <cryptpacket|inject|vanilla|padded> [protocol]}.
+ * {@code padded} is a vanilla client whose Handshake starts with the bytes of a legacy server list ping.
  */
 public final class HeadlessClient {
 
@@ -40,6 +41,7 @@ public final class HeadlessClient {
     private final String username;
     private final boolean cryptpacket;
     private final boolean inject;
+    private final boolean padded;
     private final int protocol;
 
     private InputStream in;
@@ -53,14 +55,25 @@ public final class HeadlessClient {
         this.host = host;
         this.port = port;
         this.username = username;
-        this.cryptpacket = !mode.equals("vanilla");
         this.inject = mode.equals("inject");
+        this.padded = mode.equals("padded");
+        this.cryptpacket = !mode.equals("vanilla") && !padded;
         this.protocol = protocol;
+    }
+
+    /**
+     * The host name length that makes the Handshake frame 254 bytes long, so that it starts with FE 01 like a legacy
+     * server list ping: the frame is packet id (1), protocol, name length (2), name, port (2) and next state (1).
+     */
+    private int paddedHostLength() {
+        int protocolLength = protocol < 128 ? 1 : 2;
+        return 254 - (1 + protocolLength + 2 + 2 + 1);
     }
 
     public static void main(String[] args) throws Exception {
         if (args.length < 4) {
-            System.err.println("usage: HeadlessClient <host> <port> <username> <cryptpacket|inject|vanilla> [protocol]");
+            System.err.println(
+                    "usage: HeadlessClient <host> <port> <username> <cryptpacket|inject|vanilla|padded> [protocol]");
             System.exit(2);
         }
         int protocol = args.length > 4 ? Integer.parseInt(args[4]) : DEFAULT_PROTOCOL;
@@ -108,16 +121,18 @@ public final class HeadlessClient {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         DataOutputStream data = new DataOutputStream(body);
         writeVarInt(data, protocol);
-        writeString(data, host);
+        writeString(data, padded ? "a".repeat(paddedHostLength()) : host);
         data.writeShort(port);
         writeVarInt(data, 2);
         sendPacket(0x00, body.toByteArray());
 
         body.reset();
         writeString(data, username);
-        UUID uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + username).getBytes(StandardCharsets.UTF_8));
-        data.writeLong(uuid.getMostSignificantBits());
-        data.writeLong(uuid.getLeastSignificantBits());
+        if (protocol >= 759) { // 1.18.2 and older send the name alone
+            UUID uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + username).getBytes(StandardCharsets.UTF_8));
+            data.writeLong(uuid.getMostSignificantBits());
+            data.writeLong(uuid.getLeastSignificantBits());
+        }
         sendPacket(0x00, body.toByteArray());
     }
 

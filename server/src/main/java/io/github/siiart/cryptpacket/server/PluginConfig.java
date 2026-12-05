@@ -26,6 +26,14 @@ public record PluginConfig(List<String> suites, boolean requireEncryption) {
         return new PluginConfig(readSuites(suites), Boolean.TRUE.equals(requireEncryption));
     }
 
+    /**
+     * For a plugin that cannot start: false only when the raw {@code require-encryption} value is unset or false.
+     * Anything else may be meant to require encryption, so logins must be refused rather than left unencrypted.
+     */
+    public static boolean mayRequireEncryption(Object requireEncryption) {
+        return requireEncryption != null && !Boolean.FALSE.equals(requireEncryption);
+    }
+
     private static List<String> readSuites(Object value) throws ConfigException {
         if (value == null) {
             return List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.HYBRID_1024_ID);

@@ -74,6 +74,24 @@ class TomlConfigTest {
     }
 
     @Test
+    void aBrokenConfigMayRequireEncryptionUnlessItPlainlyDoesNot() throws IOException {
+        Path file = directory.resolve("config.toml");
+        assertFalse(TomlConfig.mayRequireEncryption(file), "no file, so nothing was required");
+
+        Files.writeString(file, "suites = []\n");
+        assertFalse(TomlConfig.mayRequireEncryption(file));
+        Files.writeString(file, "suites = []\nrequire-encryption = false\n");
+        assertFalse(TomlConfig.mayRequireEncryption(file));
+
+        Files.writeString(file, "suites = []\nrequire-encryption = true\n");
+        assertTrue(TomlConfig.mayRequireEncryption(file));
+        Files.writeString(file, "require-encryption = \"yes\"\n");
+        assertTrue(TomlConfig.mayRequireEncryption(file));
+        Files.writeString(file, "require-encryption = false\nsuites = [\n");
+        assertTrue(TomlConfig.mayRequireEncryption(file), "a file that cannot be parsed says nothing");
+    }
+
+    @Test
     void loadReadsAnExistingFile() throws IOException, ConfigException {
         Path file = directory.resolve("config.toml");
         Files.writeString(file, "require-encryption = true\n");

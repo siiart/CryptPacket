@@ -37,6 +37,19 @@ final class TomlConfig {
         }
     }
 
+    /** See {@link PluginConfig#mayRequireEncryption}; also true when the file exists but cannot be read. */
+    static boolean mayRequireEncryption(Path file) {
+        try {
+            if (Files.notExists(file)) {
+                return false;
+            }
+            Config toml = new TomlParser().parse(Files.readString(file));
+            return PluginConfig.mayRequireEncryption(toml.get("require-encryption"));
+        } catch (IOException | RuntimeException e) {
+            return true;
+        }
+    }
+
     static PluginConfig parse(String text) throws ConfigException {
         Config toml;
         try {

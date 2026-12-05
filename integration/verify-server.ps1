@@ -13,6 +13,9 @@ param(
     # Instead of the normal checks, start the server so that the plugin cannot hook the connections
     # (-Dcryptpacket.simulateHookFailure=true) and check that it fails closed.
     [switch]$HookFailure,
+    # Instead of the normal checks, start the server with configurations the plugin cannot load and check that
+    # logins are refused unless the file plainly says that encryption is optional.
+    [switch]$BrokenConfig,
     # Instead of the normal checks (-Target paper only): run the server's /reload and check that the plugin
     # disables and enables again without leaving a second interceptor behind.
     [switch]$Reload,
@@ -79,10 +82,12 @@ function Wait-Log([string]$name, [string]$pattern) {
     throw "$name did not start"
 }
 
-function Start-Server([bool]$require) {
+function Start-Server([bool]$require, [string]$configText) {
     $value = if ($require) { "true" } else { "false" }
-    Write-Utf8 (Join-Path $work "plugins\CryptPacket\config.yml") (
-        "suites:`n  - noise-nxhfs-25519+mlkem768-chachapoly-sha256`n  - noise-nx-25519-chachapoly-sha256`n  - noise-nx-25519-aesgcm-sha256`nrequire-encryption: $value`n")
+    if (-not $configText) {
+        $configText = "suites:`n  - noise-nxhfs-25519+mlkem768-chachapoly-sha256`n  - noise-nx-25519-chachapoly-sha256`n  - noise-nx-25519-aesgcm-sha256`nrequire-encryption: $value`n"
+    }
+    Write-Utf8 (Join-Path $work "plugins\CryptPacket\config.yml") $configText
     $ErrorActionPreference = "Continue"
     docker compose -f $compose --profile paper --profile bungee --profile backend down -v 2>&1 | Out-Null
     if ($Online) { docker compose -f $compose up -d session 2>&1 | Out-Null }
@@ -200,6 +205,31 @@ try {
         Assert-That "no plugin errors or stack traces in the log" (-not $bad)
         $bad | Select-Object -First 10 | ForEach-Object { Write-Host "  $_" }
     }
+    elseif ($BrokenConfig) {
+        # name, config text, whether logins must be refused
+        $cases = @(
+            @("bad suite id, required", "suites:`n  - Bad Id`nrequire-encryption: true`n", $true),
+            @("not a boolean", "require-encryption: `"true`"`n", $true),
+            @("syntax error", "require-encryption: true`nsuites: [`n", $true),
+            @("bad suite id, optional", "suites:`n  - Bad Id`nrequire-encryption: false`n", $false)
+        )
+        foreach ($case in $cases) {
+            $name, $text, $refused = $case
+            Start-Server $true $text
+            $r = Invoke-Client "vanilla"
+            if ($refused) {
+                Assert-That "${name}: a client without the mod is refused" `
+                    ($r.Code -ne 0 -and $r.Output -notmatch "LOGIN_SUCCESS" -and $r.Output -match "could not enable CryptPacket")
+                $r = Invoke-Client "cryptpacket"
+                Assert-That "${name}: a client with the mod is refused" ($r.Code -ne 0 -and $r.Output -notmatch "LOGIN_SUCCESS")
+            }
+            else {
+                Assert-That "${name}: logins continue" ($r.Code -eq 0 -and $r.Output -match "LOGIN_SUCCESS")
+            }
+            Assert-That "${name}: the log says the plugin is disabled" ((Get-Logs $service) -match "CryptPacket is disabled")
+            Assert-That "${name}: the server list ping still works" ((Get-Status) -match '"version"')
+        }
+    }
     elseif ($HookFailure) {
         $env:PAPER_JVM_OPTS = "-Dcryptpacket.simulateHookFailure=true"
         $env:BUNGEE_JVM_OPTS = "-Dcryptpacket.simulateHookFailure=true"
@@ -255,6 +285,8 @@ try {
         ($r.Code -ne 0 -and $r.Output -notmatch "LOGIN_SUCCESS" -and $r.Output -match "requires CryptPacket encryption")
     $r = Invoke-Client "inject"
     Assert-That "required: injected plaintext is refused" ($r.Code -ne 0 -and $r.Output -notmatch "LOGIN_SUCCESS")
+    $r = Invoke-Client "padded"
+    Assert-That "required: a handshake that starts like a legacy ping does not get in" ($r.Code -ne 0 -and $r.Output -notmatch "LOGIN_SUCCESS")
     Assert-That "required: the server list ping still works" ((Get-Status) -match '"version"')
     Assert-That "required: a monitoring ping with protocol -1 still works" ((Get-Status -NegativeProtocol) -match '"version"')
     }

@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.PreLoginEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
+import com.velocitypowered.api.network.ProtocolVersion;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.LoginPhaseConnection;
@@ -25,12 +26,16 @@ import org.slf4j.Logger;
 public final class CryptPacketPlugin {
 
     private static final Component REQUIRED = Component.text(LoginNegotiation.REQUIRED_MESSAGE);
+    private static final Component DISABLED = Component.text(LoginNegotiation.FAILED_MESSAGE
+            + " (the proxy could not enable CryptPacket)");
 
     private final ProxyServer server;
     private final Logger logger;
     private final Path dataDirectory;
     private final AtomicBoolean channelWarned = new AtomicBoolean();
     private volatile CryptPacketServer active;
+    /** Set when the plugin could not start although encryption is, or may be, required. */
+    private volatile boolean refuseLogins;
 
     @Inject
     public CryptPacketPlugin(ProxyServer server, Logger logger, @DataDirectory Path dataDirectory) {
@@ -41,8 +46,9 @@ public final class CryptPacketPlugin {
 
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
+        Path file = dataDirectory.resolve("config.toml");
         try {
-            PluginConfig config = TomlConfig.load(dataDirectory.resolve("config.toml"));
+            PluginConfig config = TomlConfig.load(file);
             CryptPacketServer state = CryptPacketServer.create(config, dataDirectory);
             state.fingerprints().forEach((id, fingerprint) ->
                     logger.info("suite {} key fingerprint {}", id, fingerprint));
@@ -51,18 +57,28 @@ public final class CryptPacketPlugin {
                     new InfoCommand(state.fingerprints(), config.requireEncryption()));
             active = state;
         } catch (ConfigException | RuntimeException e) {
+            refuseLogins = TomlConfig.mayRequireEncryption(file);
             logger.error("CryptPacket is disabled: {}", e.getMessage(), e);
+            logger.error("Logins are {}.", refuseLogins ? "refused" : "continuing without encryption");
         }
     }
 
     @Subscribe
     public void onPreLogin(PreLoginEvent event) {
+        if (!event.getResult().isAllowed()) {
+            return;
+        }
         CryptPacketServer current = active;
-        if (current == null || !event.getResult().isAllowed()) {
+        if (current == null) {
+            if (refuseLogins) {
+                event.setResult(PreLoginEvent.PreLoginComponentResult.denied(DISABLED));
+            }
             return;
         }
         boolean require = current.config().requireEncryption();
-        if (!(event.getConnection() instanceof LoginPhaseConnection login)) {
+        // Login plugin messages carry the negotiation, and Velocity cannot send them to anything older than 1.13.
+        if (event.getConnection().getProtocolVersion().getProtocol() < ProtocolVersion.MINECRAFT_1_13.getProtocol()
+                || !(event.getConnection() instanceof LoginPhaseConnection login)) {
             if (require) {
                 event.setResult(PreLoginEvent.PreLoginComponentResult.denied(REQUIRED));
             }

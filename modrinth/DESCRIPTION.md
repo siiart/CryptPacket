@@ -22,6 +22,7 @@ Players without the mod can still join, unless the server turns on `require-encr
 - A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
 - A pinned server that stops encrypting is refused by the client, so downgrading is not silent. Only the player can allow it, and the choice ends when the server encrypts again.
 - Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
+- A server plugin that cannot start (a mistake in the config, a damaged key file) refuses every login. Logins continue unencrypted only if the config can still be parsed and `require-encryption` is `false` or not set.
 
 ## What you need
 
@@ -127,6 +128,7 @@ RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化よ
 - CryptPacket を知らないクライアントやサーバーは「理解できない」と応答し、通常どおり接続が続きます。
 - ピン留め済みのサーバーが暗号化しなくなった場合は、クライアントが接続を拒否します。気づかないうちに平文へ切り替わることはありません。許可できるのはプレイヤー本人だけで、サーバーが再び暗号化すると許可は取り消されます。
 - Paper、Spigot、BungeeCord にはログイン段階の API がないため、プラグインが各接続の手前に小さな Netty ハンドラーを入れます。この仕込みに失敗した場合は暗号化なしでログインが続き、`require-encryption` が有効なら拒否します。
+- サーバー側のプラグインが起動できないとき（設定の誤り、鍵ファイルの破損など）は、すべてのログインを拒否します。設定ファイルを解析できて、`require-encryption` が `false` か未指定の場合に限り、暗号化なしでログインが続きます。
 
 ### 必要なもの
 

@@ -260,6 +260,53 @@ class LoginInterceptorTest {
         assertFalse(interceptorPresent());
     }
 
+    /** The oldest pings are FE (before 1.4) and FE 01 (1.4 and 1.5); the server answers them and closes. */
+    @Test
+    void passesTheShortLegacyPingsThrough() {
+        for (byte[] ping : new byte[][] {{(byte) 0xFE}, {(byte) 0xFE, 0x01}}) {
+            open(true);
+            send(ping);
+            assertArrayEquals(ping, sink.bytes.toByteArray());
+            assertTrue(channel.isOpen());
+            assertEquals(List.of(), outcomes);
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    /** A Handshake frame of 254 bytes starts with FE 01, which must not make it a legacy ping. */
+    @Test
+    void negotiatesALoginWhoseHandshakeStartsLikeALegacyPing() throws Exception {
+        byte[] handshake = handshake(CURRENT_PROTOCOL, "a".repeat(246), 2);
+        assertEquals((byte) 0xFE, handshake[0]);
+        assertEquals((byte) 0x01, handshake[1]);
+        open(true);
+        byte[] login = concat(handshake, loginStart());
+        send(login);
+        assertEquals(0, sink.bytes.size());
+
+        negotiate();
+
+        assertEquals(List.of(Outcome.UPGRADED), outcomes);
+        assertArrayEquals(login, sink.bytes.toByteArray());
+    }
+
+    /** A legacy ping is all its client sends. Anything after it could complete a login, so it never arrives. */
+    @Test
+    void closesWhenMoreFollowsWhatLookedLikeAShortLegacyPing() {
+        byte[] login = concat(handshake(CURRENT_PROTOCOL, "a".repeat(246), 2), loginStart());
+        for (int split = 1; split <= 2; split++) {
+            outcomes.clear();
+            open(true);
+            send(Arrays.copyOfRange(login, 0, split));
+            send(Arrays.copyOfRange(login, split, login.length));
+
+            assertArrayEquals(Arrays.copyOfRange(login, 0, split), sink.bytes.toByteArray());
+            assertFalse(channel.isOpen());
+            assertEquals(List.of(Outcome.REJECTED), outcomes);
+            channel.finishAndReleaseAll();
+        }
+    }
+
     @Test
     void passesLoginsOfClientsTooOldToEncryptThrough() {
         open(false);

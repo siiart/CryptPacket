@@ -34,6 +34,17 @@ class PluginConfigTest {
         assertThrows(ConfigException.class, () -> PluginConfig.of(List.of(42), null));
     }
 
+    /** For a plugin that cannot start: logins continue only when the setting is plainly off. */
+    @Test
+    void onlyAnUnsetOrFalseSettingLeavesNoDoubtThatEncryptionIsOptional() {
+        assertFalse(PluginConfig.mayRequireEncryption(null));
+        assertFalse(PluginConfig.mayRequireEncryption(Boolean.FALSE));
+        assertTrue(PluginConfig.mayRequireEncryption(Boolean.TRUE));
+        assertTrue(PluginConfig.mayRequireEncryption("true"));
+        assertTrue(PluginConfig.mayRequireEncryption("false"));
+        assertTrue(PluginConfig.mayRequireEncryption(1));
+    }
+
     @Test
     void rejectsMalformedAndDuplicateSuiteIds() {
         assertThrows(ConfigException.class, () -> PluginConfig.of(List.of("Not A Suite!"), null));

@@ -32,13 +32,23 @@ public final class CryptPacketPlugin extends Plugin {
 
     @Override
     public void onEnable() {
+        File file = new File(getDataFolder(), "config.yml");
         PluginConfig config;
         CryptPacketServer state;
+        // Until the setting has been read there is no telling whether logins may go on unencrypted.
+        boolean refuseIfDisabled = !Files.notExists(file.toPath());
         try {
-            config = loadConfig();
+            Configuration yaml = loadConfig(file);
+            Object require = yaml.get("require-encryption");
+            refuseIfDisabled = PluginConfig.mayRequireEncryption(require);
+            config = PluginConfig.of(yaml.get("suites"), require);
             state = CryptPacketServer.create(config, getDataFolder().toPath());
         } catch (ConfigException | IOException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "CryptPacket is disabled: " + e.getMessage(), e);
+            getLogger().severe("Logins are " + (refuseIfDisabled ? "refused" : "continuing without encryption") + ".");
+            if (refuseIfDisabled) {
+                getProxy().getPluginManager().registerListener(this, new LoginGuard());
+            }
             return;
         }
         state.fingerprints().forEach((id, fingerprint) ->
@@ -84,21 +94,20 @@ public final class CryptPacketPlugin extends Plugin {
         installed = wrapped;
     }
 
-    private PluginConfig loadConfig() throws IOException, ConfigException {
-        File folder = getDataFolder();
-        Files.createDirectories(folder.toPath());
-        File file = new File(folder, "config.yml");
+    /** Reads {@code config.yml}, writing the default one first if there is none. */
+    private Configuration loadConfig(File file) throws IOException {
+        Files.createDirectories(getDataFolder().toPath());
         if (!file.exists()) {
             try (InputStream defaults = getResourceAsStream("config.yml")) {
                 Files.copy(defaults, file.toPath());
             }
         }
-        Configuration yaml = ConfigurationProvider.getProvider(YamlConfiguration.class).load(file);
-        return PluginConfig.of(yaml.get("suites"), yaml.get("require-encryption"));
+        return ConfigurationProvider.getProvider(YamlConfiguration.class).load(file);
     }
 
     /**
-     * Refuses every login when encryption is required but the connections could not be intercepted.
+     * Refuses every login when encryption is (or may be) required but cannot be offered: the plugin could not start,
+     * or the connections could not be intercepted.
      * Public because BungeeCord invokes listener methods by reflection and cannot call into a private class.
      */
     public static final class LoginGuard implements Listener {

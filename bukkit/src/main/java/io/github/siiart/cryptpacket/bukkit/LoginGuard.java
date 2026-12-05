@@ -6,7 +6,10 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 
-/** Refuses every login when encryption is required but the connections could not be intercepted. */
+/**
+ * Refuses every login when encryption is (or may be) required but cannot be offered: the plugin could not start,
+ * or the connections could not be intercepted.
+ */
 final class LoginGuard implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
