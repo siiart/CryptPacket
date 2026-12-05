@@ -123,7 +123,13 @@ try {
     $out = Invoke-Scenario "after-new-suite" "localhost:25565" $cfgUpgrade
     Assert-That "a new suite with the same key is accepted without approval" ($out -match "record_layer=true" -and $out -match "play_joined" -and $out -notmatch $cpEvent -and (Get-Content $upgradeTrust -Raw) -match "mlkem768")
 
-    # Servers offer ML-KEM-1024 only when their owner lists it; the client accepts it as installed.
+    # The default server config lists ML-KEM-1024 last, so a client that turned the other key exchanges off gets it.
+    $cfgLargest = Join-Path $work "cfg-largest"
+    Write-Utf8 (Join-Path $cfgLargest "cryptpacket.json") '{"suites":["noise-nxhfs-25519+mlkem1024-chachapoly-sha256","noise-nxhfs-25519+mlkem1024-aesgcm-sha256"]}'
+    $out = Invoke-Scenario "only-1024" "localhost:25565" $cfgLargest
+    Assert-That "a client that accepts only ML-KEM-1024 gets it from a default server" ($out -match "record_layer=true" -and $out -match "play_joined" -and $out -notmatch $cpEvent -and (Get-Content (Join-Path $cfgLargest "cryptpacket\trust.json") -Raw) -match "mlkem1024")
+
+    # A server may also offer ML-KEM-1024 alone; the client accepts it as installed.
     $cfg1024 = Join-Path $work "cfg-1024"
     Write-Utf8 (Join-Path $pluginDir "config.toml") "suites = [`"noise-nxhfs-25519+mlkem1024-chachapoly-sha256`"]`n"
     Start-Proxy

@@ -13,12 +13,14 @@ import java.nio.file.Path;
 final class TomlConfig {
 
     static final String DEFAULT_TEXT = """
-            # Suites offered to clients, in order of preference.
-            suites = ["%s", "%s"]
+            # Suites offered to clients, in order of preference. A client takes the first one it accepts.
+            # An id names the key exchange (25519 is X25519; mlkem768 or mlkem1024 adds post-quantum ML-KEM) and the cipher.
+            # All ids: https://github.com/siiart/CryptPacket#server-configuration
+            suites = ["%s", "%s", "%s"]
 
             # Disconnect clients that do not support CryptPacket.
             require-encryption = false
-            """.formatted(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID);
+            """.formatted(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.HYBRID_1024_ID);
 
     private TomlConfig() {
     }

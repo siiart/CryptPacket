@@ -1,7 +1,10 @@
-# Suites offered to clients, in order of preference.
+# Suites offered to clients, in order of preference. A client takes the first one it accepts.
+# An id names the key exchange (25519 is X25519; mlkem768 or mlkem1024 adds post-quantum ML-KEM) and the cipher.
+# All ids: https://github.com/siiart/CryptPacket#server-configuration
 suites:
   - noise-nxhfs-25519+mlkem768-chachapoly-sha256
   - noise-nx-25519-chachapoly-sha256
+  - noise-nxhfs-25519+mlkem1024-chachapoly-sha256
 
 # Disconnect clients that do not support CryptPacket.
 # Do not enable this on a server behind a proxy: the proxy cannot encrypt, so every player would be refused.

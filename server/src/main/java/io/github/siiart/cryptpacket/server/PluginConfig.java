@@ -28,7 +28,7 @@ public record PluginConfig(List<String> suites, boolean requireEncryption) {
 
     private static List<String> readSuites(Object value) throws ConfigException {
         if (value == null) {
-            return List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID);
+            return List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.HYBRID_1024_ID);
         }
         if (!(value instanceof List<?> list) || list.isEmpty()) {
             throw new ConfigException("suites must be a non-empty list of strings");
