@@ -54,9 +54,19 @@ class ClientSettingsTest {
     @Test
     void aKeyExchangeSwitchesBothOfItsCiphers() {
         ClientConfig off = ClientConfig.defaults().with(KeyExchange.HYBRID, false);
-        assertEquals(List.of(NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.AES_GCM_ID), off.suites());
+        assertEquals(List.of(NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.AES_GCM_ID, NoiseNxSuite.HYBRID_1024_ID,
+                NoiseNxSuite.HYBRID_1024_AES_GCM_ID), off.suites());
         assertFalse(off.allows(KeyExchange.HYBRID));
         assertEquals(ClientConfig.defaults(), off.with(KeyExchange.HYBRID, true));
+    }
+
+    /** The order of the buttons: the standard one first, the larger one last. */
+    @Test
+    void listsTheStandardKeyExchangeFirstAndTheLargestLast() {
+        assertEquals(List.of(KeyExchange.HYBRID, KeyExchange.X25519, KeyExchange.HYBRID_1024),
+                List.of(KeyExchange.values()));
+        assertEquals("X25519+ML-KEM-1024", KeyExchange.HYBRID_1024.label());
+        assertTrue(ClientConfig.defaults().allowsAll(KeyExchange.HYBRID_1024));
     }
 
     @Test

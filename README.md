@@ -24,7 +24,7 @@ The mod needs Fabric Loader 0.20.1 or newer and Fabric API. Server plugins need 
 1. Put the jar that matches your Minecraft version in `mods/`.
 2. Join a server that runs CryptPacket. Its key fingerprint is pinned the first time, and the F3 screen shows `CryptPacket: encrypted (<suite>)`.
 3. If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced. If a pinned server stops encrypting, the connection is refused too; "Join without encryption..." on that screen lets you in behind a warning, and after that you are not asked again until the server encrypts again.
-4. Optionally, open the settings with the "CryptPacket" button on the server list (or from Mod Menu, if you have it): turn encryption off, or choose which key exchanges to accept (X25519+ML-KEM-768, X25519). The server's order decides which accepted suite is used. A server that offers only suites you turned off is refused.
+4. Optionally, open the settings with the "CryptPacket" button on the server list (or from Mod Menu, if you have it): turn encryption off, or choose which key exchanges to accept (X25519+ML-KEM-768, which servers use as standard, X25519, X25519+ML-KEM-1024). The server decides the cipher used and the priority order. A server that offers only suites you turned off is refused.
 
 Pins are stored in `config/cryptpacket/trust.json`.
 
@@ -46,12 +46,14 @@ require-encryption: false
 
 (Velocity uses `plugins/cryptpacket/config.toml` with the same two keys.)
 
+The PROXY protocol (HAProxy and other load balancers) can be enabled on Velocity, Paper and BungeeCord.
+
 Keep the files in `keys/` private. Replacing the key makes every client that pinned the old one ask its player to approve the new fingerprint.
 
 ## How it works
 
 - The handshake is [Noise NX](https://noiseprotocol.org/) with X25519 and SHA-256. Records are sealed with ChaCha20-Poly1305 or AES-256-GCM.
-- With the hybrid, traffic recorded today stays secret as long as either X25519 or ML-KEM-768 holds.
+- With the hybrid, traffic recorded today stays secret as long as either X25519 or ML-KEM holds.
 - It runs in the login phase, with login plugin messages (`cryptpacket:hello`, `cryptpacket:handshake`). The server software itself never sees it; once it is done, every packet is sealed in a record.
 - The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one key for all suites, so adding a suite does not ask players to approve anything.
 - A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
@@ -100,8 +102,10 @@ The config file is created with its defaults on first start. Restart after editi
 | `noise-nxhfs-25519+mlkem768-aesgcm-sha256` | X25519 + ML-KEM-768 | AES-256-GCM |
 | `noise-nx-25519-chachapoly-sha256` | X25519 | ChaCha20-Poly1305 |
 | `noise-nx-25519-aesgcm-sha256` | X25519 | AES-256-GCM |
+| `noise-nxhfs-25519+mlkem1024-chachapoly-sha256` | X25519 + ML-KEM-1024 | ChaCha20-Poly1305 |
+| `noise-nxhfs-25519+mlkem1024-aesgcm-sha256` | X25519 + ML-KEM-1024 | AES-256-GCM |
 
-A new config offers the hybrid ChaCha20-Poly1305 suite first and the classical one second. Clients accept all four and take the first one the server offers. A config file that already exists is not changed. The hybrid suites are Noise `NXhfs`: the extension's `e1` and `ekem1` tokens carry an ML-KEM-768 public key and ciphertext, which adds about 1.2 KB to each direction of the login. ML-KEM comes from Bouncy Castle (bundled), because Java 21 has none.
+A new config offers the ML-KEM-768 ChaCha20-Poly1305 suite first and the classical one second; the ML-KEM-1024 suites are offered only when you list them. Clients accept all six and take the first one the server offers. A config file that already exists is not changed. The hybrid suites are Noise `NXhfs`: the extension's `e1` and `ekem1` tokens carry an ML-KEM public key and ciphertext, which adds about 1.2 KB (ML-KEM-768) or 1.6 KB (ML-KEM-1024) to each direction of every login. Packets after the login are the same size with every suite. ML-KEM comes from Bouncy Castle (bundled), because Java 21 has none.
 
 All suites use the same server key (`keys/x25519.key`) and so the same fingerprint. A client that pinned it accepts another suite without asking.
 
@@ -182,9 +186,14 @@ All of these ran on a real client against the Docker stack with a fake session s
 
 Run with the current suites:
 
-- Full check (the 23 checks of `integration/verify-fabric.ps1`): the `+1.21` jar on Minecraft 1.21.8 in a production-like runtime, that is the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar), and the `+26` code on 26.3, on a development client. It includes that the hybrid suite is negotiated by default, and that a client which pinned a server's classical suite accepts the hybrid one without asking. It also covers turning CryptPacket off in the settings, a server that offers only suites turned off there, and "Join without encryption..." on both refusal paths (before and after the Mojang join): declining the warning, joining, joining again without being asked, and protection returning once the server encrypts again. Its screens were checked by screenshot in Japanese on 1.21.8 and in English on 26.3.
+- Full check (the 24 checks of `integration/verify-fabric.ps1`): the `+1.21` jar on Minecraft 1.21.8 in a production-like runtime, that is the official obfuscated client with intermediary mappings and the mod loaded as a jar with its dependencies nested (jar-in-jar). It includes that the ML-KEM-768 suite is negotiated by default, that a server which chose ML-KEM-1024 is accepted, and that a client which pinned a server's classical suite accepts the hybrid one without asking. It also covers turning CryptPacket off in the settings, a server that offers only suites turned off there, and "Join without encryption..." on both refusal paths (before and after the Mojang join): declining the warning, joining, joining again without being asked, and protection returning once the server encrypts again. Its screens were checked by screenshot in Japanese.
+- Settings screen with its three key exchanges, production-like runtime: 1.21.8 (Japanese) and 26.3 (English).
+
+Run with builds from before the ML-KEM-1024 suites, and not repeated since:
+
+- Full check (23 checks, all of the above but the ML-KEM-1024 one) of the `+26` code on 26.3, on a development client. Its screens were checked by screenshot in English.
 - Short check (`integration/smoke-fabric.ps1`: the client starts, negotiates the hybrid suite and joins the world through the proxy), production-like runtime: the `+26` jar on 26.1 and 26.3.
-- Settings screen, production-like runtime: on every release from 1.21 through 1.21.11 and on 26.1, 26.1.1, 26.1.2, 26.2 and 26.3, the development harness opened it from the server list button, switched a key exchange and the encryption off (through the confirmation), saved and returned, and took screenshots. No widgets overlapped. Opening it through Mod Menu was checked on 1.21, 1.21.11, 26.1 and 26.3, and the Japanese texts on 1.21. The harness runs the buttons' actions; no real mouse clicks or window resizing were involved.
+- Settings screen (then with two key exchanges), production-like runtime: on every release from 1.21 through 1.21.11 and on 26.1, 26.1.1, 26.1.2, 26.2 and 26.3, the development harness opened it from the server list button, switched a key exchange and the encryption off (through the confirmation), saved and returned, and took screenshots. No widgets overlapped. Opening it through Mod Menu was checked on 1.21, 1.21.11, 26.1 and 26.3, and the Japanese texts on 1.21. The harness runs the buttons' actions; no real mouse clicks or window resizing were involved.
 
 Run with builds from before the hybrid suites, and not repeated since:
 
@@ -197,7 +206,11 @@ Run with builds from before the hybrid suites, and not repeated since:
 
 Run on Minecraft 1.21.8 with the current suites:
 
-- `integration/verify-server.ps1` (14 checks with a protocol 772 headless client, `require-encryption` off and on): Paper and Folia with the Bukkit plugin, and BungeeCord with the BungeeCord plugin, forwarding to a vanilla server. The hybrid suite was negotiated.
+- `integration/verify-server.ps1` (14 checks with a protocol 772 headless client, `require-encryption` off and on): Paper and Folia with the Bukkit plugin, and BungeeCord with the BungeeCord plugin, forwarding to a vanilla server. The ML-KEM-768 suite was negotiated.
+- PROXY protocol v1 and v2 enabled, the headless client behind a forwarder that adds the header, `require-encryption` off and on, with an ML-KEM-1024 suite: Paper, BungeeCord, and Velocity (with `tcp-fast-open` on as well; the test client did not use Fast Open itself).
+
+Run with a build from before the ML-KEM-1024 suites and the PROXY protocol fix, and not repeated since:
+
 - BungeeCord in online mode (`verify-server.ps1 -Target bungee -Online`, 15 checks): BungeeCord authenticated the players against a fake session server that answers to `sessionserver.mojang.com` inside the Docker network, with CryptPacket negotiated first and Mojang's encryption on top.
 - Velocity in front of Paper with the plugin on both (`smoke-server.ps1 -Proxy velocity`): a real client with the mod and one without it joined.
 
@@ -220,7 +233,7 @@ Run with a build from before the hybrid suites, and not repeated since:
 
 ## Testing
 
-- `gradle build` runs the unit tests of every module. For the core module it also repeats them against the jar with the relocated Bouncy Castle (`:core:shadedTest`), and checks ML-KEM-768 in both directions against the JDK's own implementation on Java 25 (`:core:testJdk25`).
+- `gradle build` runs the unit tests of every module. For the core module it also repeats them against the jar with the relocated Bouncy Castle (`:core:shadedTest`), and checks ML-KEM-768 and ML-KEM-1024 in both directions against the JDK's own implementation on Java 25 (`:core:testJdk25`).
 - `integration/verify-velocity.ps1` runs the Velocity plugin against real proxies and backends in Docker (requires Docker Desktop).
 - `integration/verify-server.ps1 -Target paper|bungee` runs the Bukkit or the BungeeCord plugin against a real server in Docker with the headless test client (14 checks: upgrade, the hybrid suite, vanilla fallback, refused plaintext injection, clients older than 1.13, server list ping, with `require-encryption` off and on). `-ServerType` picks another Bukkit server (`SPIGOT`, `FOLIA`, `PURPUR`, ...), `-McVersion` and `-Protocol` the version. The servers run in offline mode unless `-Online` (BungeeCord) is given. Instead of those checks, `-HookFailure`, `-Reload` (Paper) and `-Online` (BungeeCord) run the scenarios described above.
 - `integration/smoke-server.ps1` is the same with a real Fabric client (1.21.x) against a Bukkit-family server (`-ServerType`), optionally behind Velocity (`-Proxy velocity`, with `-ProxyRequires`, `-BackendRequires` and `-ExpectRefused`). It checks the server log for plugin errors and the plugin's shutdown.

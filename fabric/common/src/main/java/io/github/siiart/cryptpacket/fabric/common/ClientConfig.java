@@ -29,10 +29,11 @@ public record ClientConfig(List<String> suites, boolean trustOnFirstUse, boolean
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    /** What the settings screen switches: one key exchange with every cipher it comes with. */
+    /** What the settings screen switches, in the order it lists them: one key exchange with all its ciphers. */
     public enum KeyExchange {
         HYBRID("X25519+ML-KEM-768", NoiseNxSuite.HYBRID_ID, NoiseNxSuite.HYBRID_AES_GCM_ID),
-        X25519("X25519", NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.AES_GCM_ID);
+        X25519("X25519", NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.AES_GCM_ID),
+        HYBRID_1024("X25519+ML-KEM-1024", NoiseNxSuite.HYBRID_1024_ID, NoiseNxSuite.HYBRID_1024_AES_GCM_ID);
 
         private final String label;
         private final List<String> suites;

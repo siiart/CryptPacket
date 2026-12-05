@@ -1,8 +1,9 @@
 {
 	"cryptpacket.options.title": "CryptPacket の設定",
 	"cryptpacket.options.encryption": "暗号化",
-	"cryptpacket.options.order_note": "どれを使うかは、サーバー側の順番で決まります",
+	"cryptpacket.options.order_note": "使用される暗号と優先順位は、サーバー側が決めます",
 	"cryptpacket.options.partly": "%s: 一部のみ（ファイルで指定）",
+	"cryptpacket.options.standard": "%s（標準）",
 	"cryptpacket.options.off_title": "CryptPacket をオフにしますか？",
 	"cryptpacket.options.off_message": "今後の接続は、CryptPacketで暗号化されなくなります。鍵をピン留めしたサーバーも同じで、暗号化しなくなっても接続を拒否しなくなります。",
 	"cryptpacket.options.unreadable": "config/cryptpacket.json を読み込めません。",

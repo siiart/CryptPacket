@@ -26,5 +26,7 @@ class SuiteRegistryTest {
         assertTrue(SuiteRegistry.defaults().find(NoiseNxSuite.AES_GCM_ID).isPresent());
         assertTrue(SuiteRegistry.defaults().find(NoiseNxSuite.HYBRID_ID).isPresent());
         assertTrue(SuiteRegistry.defaults().find(NoiseNxSuite.HYBRID_AES_GCM_ID).isPresent());
+        assertTrue(SuiteRegistry.defaults().find("noise-nxhfs-25519+mlkem1024-chachapoly-sha256").isPresent());
+        assertTrue(SuiteRegistry.defaults().find("noise-nxhfs-25519+mlkem1024-aesgcm-sha256").isPresent());
     }
 }

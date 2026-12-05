@@ -123,6 +123,15 @@ try {
     $out = Invoke-Scenario "after-new-suite" "localhost:25565" $cfgUpgrade
     Assert-That "a new suite with the same key is accepted without approval" ($out -match "record_layer=true" -and $out -match "play_joined" -and $out -notmatch $cpEvent -and (Get-Content $upgradeTrust -Raw) -match "mlkem768")
 
+    # Servers offer ML-KEM-1024 only when their owner lists it; the client accepts it as installed.
+    $cfg1024 = Join-Path $work "cfg-1024"
+    Write-Utf8 (Join-Path $pluginDir "config.toml") "suites = [`"noise-nxhfs-25519+mlkem1024-chachapoly-sha256`"]`n"
+    Start-Proxy
+    $out = Invoke-Scenario "mlkem1024" "localhost:25565" $cfg1024
+    Assert-That "a server that chose ML-KEM-1024 is accepted by default" ($out -match "record_layer=true" -and $out -match "play_joined" -and $out -notmatch $cpEvent -and (Get-Content (Join-Path $cfg1024 "cryptpacket\trust.json") -Raw) -match "mlkem1024")
+    Write-Utf8 (Join-Path $pluginDir "config.toml") "require-encryption = false`n"
+    Start-Proxy
+
     $out = Invoke-Scenario "vanilla-server" "localhost:25567" (Join-Path $work "cfg-vanilla")
     Assert-That "non-CryptPacket server works without a layer" ($out -match "record_layer=false" -and $out -match "play_joined" -and $out -notmatch $cpEvent)
 

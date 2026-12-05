@@ -87,7 +87,10 @@ final class ConfigScreen extends Screen {
         encryption.setMessage(CommonComponents.optionStatus(
                 Component.translatable("cryptpacket.options.encryption"), edited.enabled()));
         exchanges.forEach((exchange, button) -> {
-            Component name = Component.literal(exchange.label());
+            // The one servers use unless their owner chose otherwise is marked.
+            Component name = exchange == KeyExchange.HYBRID
+                    ? Component.translatable("cryptpacket.options.standard", exchange.label())
+                    : Component.literal(exchange.label());
             boolean partly = edited.allows(exchange) && !edited.allowsAll(exchange);
             button.setMessage(partly ? Component.translatable("cryptpacket.options.partly", name)
                     : CommonComponents.optionStatus(name, edited.allows(exchange)));

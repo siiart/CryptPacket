@@ -5,13 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.siiart.cryptpacket.core.crypto.CryptoException;
-import io.github.siiart.cryptpacket.core.crypto.MlKem768;
+import io.github.siiart.cryptpacket.core.crypto.MlKem;
 import io.github.siiart.cryptpacket.core.crypto.X25519;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /** The NXhfs pattern. The extension specification publishes no test vectors, so these check behaviour. */
@@ -19,22 +20,22 @@ class NoiseNxHybridTest {
 
     private static final byte[] PROLOGUE = "prologue".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] EMPTY = new byte[0];
-    private static final int FIRST_LENGTH = 32 + MlKem768.PUBLIC_KEY_LENGTH;
-    private static final int SECOND_LENGTH = 32 + (MlKem768.CIPHERTEXT_LENGTH + 16) + (32 + 16) + 16;
+    private static final int FIRST_LENGTH = 32 + 1184;
 
     private final X25519.KeyPair identity = X25519.generate();
 
     @ParameterizedTest
-    @EnumSource(NoiseCipher.class)
-    void agreesOnTransportKeysAndSendsTheStaticKey(NoiseCipher cipher) {
-        NoiseNx client = NoiseNx.hybridInitiator(cipher, PROLOGUE);
-        NoiseNx server = NoiseNx.hybridResponder(cipher, PROLOGUE, identity);
+    @CsvSource({"ML_KEM_768, CHACHA_POLY, 1216, 1200", "ML_KEM_768, AES_GCM, 1216, 1200",
+            "ML_KEM_1024, CHACHA_POLY, 1600, 1680", "ML_KEM_1024, AES_GCM, 1600, 1680"})
+    void agreesOnTransportKeysAndSendsTheStaticKey(MlKem kem, NoiseCipher cipher, int firstLength, int secondLength) {
+        NoiseNx client = NoiseNx.hybridInitiator(kem, cipher, PROLOGUE);
+        NoiseNx server = NoiseNx.hybridResponder(kem, cipher, PROLOGUE, identity);
 
         byte[] first = client.writeMessage(EMPTY);
-        assertEquals(FIRST_LENGTH, first.length);
+        assertEquals(firstLength, first.length);
         server.readMessage(first);
         byte[] second = server.writeMessage(EMPTY);
-        assertEquals(SECOND_LENGTH, second.length);
+        assertEquals(secondLength, second.length);
         client.readMessage(second);
 
         assertArrayEquals(identity.publicKey(), client.remoteStatic());
@@ -49,8 +50,8 @@ class NoiseNxHybridTest {
     @Test
     void aTamperedKemPublicKeyOrCiphertextFailsTheHandshake() {
         for (boolean tamperFirst : new boolean[] {true, false}) {
-            NoiseNx client = NoiseNx.hybridInitiator(NoiseCipher.CHACHA_POLY, PROLOGUE);
-            NoiseNx server = NoiseNx.hybridResponder(NoiseCipher.CHACHA_POLY, PROLOGUE, identity);
+            NoiseNx client = NoiseNx.hybridInitiator(MlKem.ML_KEM_768, NoiseCipher.CHACHA_POLY, PROLOGUE);
+            NoiseNx server = NoiseNx.hybridResponder(MlKem.ML_KEM_768, NoiseCipher.CHACHA_POLY, PROLOGUE, identity);
             byte[] first = client.writeMessage(EMPTY);
             if (tamperFirst) {
                 first[40] ^= 1;
@@ -68,20 +69,20 @@ class NoiseNxHybridTest {
 
     @Test
     void rejectsTruncatedMessagesAndTheOtherPattern() {
-        NoiseNx client = NoiseNx.hybridInitiator(NoiseCipher.CHACHA_POLY, PROLOGUE);
+        NoiseNx client = NoiseNx.hybridInitiator(MlKem.ML_KEM_768, NoiseCipher.CHACHA_POLY, PROLOGUE);
         byte[] first = client.writeMessage(EMPTY);
-        assertThrows(CryptoException.class, () -> NoiseNx.hybridResponder(NoiseCipher.CHACHA_POLY, PROLOGUE, identity)
+        assertThrows(CryptoException.class, () -> NoiseNx.hybridResponder(MlKem.ML_KEM_768, NoiseCipher.CHACHA_POLY, PROLOGUE, identity)
                 .readMessage(Arrays.copyOf(first, FIRST_LENGTH - 1)));
-        assertThrows(CryptoException.class, () -> NoiseNx.hybridResponder(NoiseCipher.CHACHA_POLY, PROLOGUE, identity)
+        assertThrows(CryptoException.class, () -> NoiseNx.hybridResponder(MlKem.ML_KEM_768, NoiseCipher.CHACHA_POLY, PROLOGUE, identity)
                 .readMessage(new byte[32]));
 
-        NoiseNx server = NoiseNx.hybridResponder(NoiseCipher.CHACHA_POLY, PROLOGUE, identity);
+        NoiseNx server = NoiseNx.hybridResponder(MlKem.ML_KEM_768, NoiseCipher.CHACHA_POLY, PROLOGUE, identity);
         server.readMessage(first);
         byte[] second = server.writeMessage(EMPTY);
         assertThrows(CryptoException.class, () -> client.readMessage(Arrays.copyOf(second, 200)));
 
         NoiseNx plain = NoiseNx.initiator(NoiseCipher.CHACHA_POLY, PROLOGUE);
-        NoiseNx hybrid = NoiseNx.hybridResponder(NoiseCipher.CHACHA_POLY, PROLOGUE, identity);
+        NoiseNx hybrid = NoiseNx.hybridResponder(MlKem.ML_KEM_768, NoiseCipher.CHACHA_POLY, PROLOGUE, identity);
         byte[] plainFirst = plain.writeMessage(EMPTY);
         assertThrows(CryptoException.class, () -> hybrid.readMessage(plainFirst));
     }
@@ -89,16 +90,18 @@ class NoiseNxHybridTest {
     @Test
     void usesTheHybridProtocolName() {
         assertEquals("Noise_NXhfs_25519+MLKEM768_ChaChaPoly_SHA256",
-                NoiseNx.hybridProtocolName(NoiseCipher.CHACHA_POLY));
+                NoiseNx.hybridProtocolName(MlKem.ML_KEM_768, NoiseCipher.CHACHA_POLY));
+        assertEquals("Noise_NXhfs_25519+MLKEM1024_AESGCM_SHA256",
+                NoiseNx.hybridProtocolName(MlKem.ML_KEM_1024, NoiseCipher.AES_GCM));
     }
 
     /** Fixed randomness gives a fixed transcript; a different hash means the wire format or key schedule changed. */
     @Test
     void keepsTheTranscriptStable() {
         X25519.KeyPair fixed = X25519.fromPrivate(filled(1));
-        NoiseNx client = NoiseNx.hybrid(NoiseCipher.CHACHA_POLY, true, PROLOGUE, null,
+        NoiseNx client = NoiseNx.hybrid(MlKem.ML_KEM_768, NoiseCipher.CHACHA_POLY, true, PROLOGUE, null,
                 () -> X25519.fromPrivate(filled(2)), new Counting());
-        NoiseNx server = NoiseNx.hybrid(NoiseCipher.CHACHA_POLY, false, PROLOGUE, fixed,
+        NoiseNx server = NoiseNx.hybrid(MlKem.ML_KEM_768, NoiseCipher.CHACHA_POLY, false, PROLOGUE, fixed,
                 () -> X25519.fromPrivate(filled(3)), new Counting());
         server.readMessage(client.writeMessage(EMPTY));
         client.readMessage(server.writeMessage(EMPTY));
