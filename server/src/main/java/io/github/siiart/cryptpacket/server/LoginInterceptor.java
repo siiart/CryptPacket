@@ -24,6 +24,10 @@ import java.util.function.Supplier;
  * <p>Connections that are not logins (status pings, legacy pings) are passed through untouched. Bytes this handler
  * cannot recognise are passed through too, unless encryption is required: then they are refused, because the
  * real server may accept something this parser does not.
+ *
+ * <p>Behind a load balancer the connection starts with a PROXY protocol header. Paper decodes it in a handler behind
+ * this one, so the header is handed on as soon as it is complete and the login is read after it. A server that does
+ * not expect the header drops the connection when it sees it, as it would without this handler.
  */
 public final class LoginInterceptor extends ChannelInboundHandlerAdapter implements LoginTransport {
 
@@ -45,6 +49,12 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     private static final int LEGACY_PING = 0xFE;
     private static final long INCOMPLETE = -1;
     private static final long INVALID = -2;
+    private static final byte[] PROXY_V1_SIGNATURE = "PROXY ".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] PROXY_V2_SIGNATURE =
+            "\r\n\r\n\0\r\nQUIT\n".getBytes(StandardCharsets.US_ASCII);
+    /** The longest version 1 line, CR LF included, and the fixed part of a version 2 header. */
+    private static final int PROXY_V1_MAX = 107;
+    private static final int PROXY_V2_FIXED = 16;
 
     private enum State { HANDSHAKE, LOGIN_START, NEGOTIATING, DONE }
 
@@ -56,6 +66,8 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     private State state = State.HANDSHAKE;
     private ByteBuf cumulation;
     private ByteBuf held;
+    /** True until the first bytes have shown whether a PROXY protocol header precedes the handshake. */
+    private boolean proxyHeaderPossible = true;
     private int pendingMessageId = -1;
     private Consumer<byte[]> pendingResponse;
     private int nextMessageId;
@@ -120,6 +132,17 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     // --- Handshake -------------------------------------------------------------------------------------------
 
     private boolean readHandshake(ChannelHandlerContext ctx) {
+        if (proxyHeaderPossible) {
+            int header = proxyHeaderLength();
+            if (header == INCOMPLETE) {
+                return false;
+            }
+            proxyHeaderPossible = false;
+            if (header > 0) {
+                ctx.fireChannelRead(cumulation.readBytes(header));
+                return true;
+            }
+        }
         int start = cumulation.readerIndex();
         if ((cumulation.getUnsignedByte(start)) == LEGACY_PING) {
             passThrough(ctx);
@@ -160,6 +183,41 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
         held.writeBytes(cumulation, start, frame.total);
         cumulation.skipBytes(frame.total);
         state = State.LOGIN_START;
+        return true;
+    }
+
+    /**
+     * The length of the PROXY protocol header at the start of the connection, 0 if there is none, or INCOMPLETE while
+     * more bytes are needed to tell. No handshake begins like either signature: its second byte is the packet id 0.
+     */
+    private int proxyHeaderLength() {
+        int start = cumulation.readerIndex();
+        int available = cumulation.readableBytes();
+        if (startsLike(PROXY_V2_SIGNATURE)) {
+            if (available < PROXY_V2_FIXED) {
+                return (int) INCOMPLETE;
+            }
+            int length = PROXY_V2_FIXED + cumulation.getUnsignedShort(start + PROXY_V2_FIXED - 2);
+            return available < length ? (int) INCOMPLETE : length;
+        }
+        if (startsLike(PROXY_V1_SIGNATURE)) {
+            for (int i = PROXY_V1_SIGNATURE.length; i + 1 < Math.min(available, PROXY_V1_MAX); i++) {
+                if (cumulation.getByte(start + i) == '\r' && cumulation.getByte(start + i + 1) == '\n') {
+                    return i + 2;
+                }
+            }
+            return available < PROXY_V1_MAX ? (int) INCOMPLETE : 0;
+        }
+        return 0;
+    }
+
+    /** True when the bytes received so far agree with the signature, as far as both reach. */
+    private boolean startsLike(byte[] signature) {
+        for (int i = 0; i < Math.min(signature.length, cumulation.readableBytes()); i++) {
+            if (cumulation.getByte(cumulation.readerIndex() + i) != signature[i]) {
+                return false;
+            }
+        }
         return true;
     }
 

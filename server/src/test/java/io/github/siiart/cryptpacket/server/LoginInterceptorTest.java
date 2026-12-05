@@ -275,6 +275,90 @@ class LoginInterceptorTest {
         assertFalse(channel.isOpen());
     }
 
+    // --- behind a load balancer ---------------------------------------------------------------------------------
+
+    private static final byte[] PROXY_V1 =
+            "PROXY TCP4 192.0.2.1 192.0.2.2 50000 25565\r\n".getBytes(StandardCharsets.US_ASCII);
+
+    /** Signature, version 2 PROXY, TCP over IPv4, 12 address bytes. */
+    private static final byte[] PROXY_V2 = {0x0D, 0x0A, 0x0D, 0x0A, 0x00, 0x0D, 0x0A, 0x51, 0x55, 0x49, 0x54, 0x0A,
+        0x21, 0x11, 0x00, 0x0C, (byte) 192, 0, 2, 1, (byte) 192, 0, 2, 2, (byte) 0xC3, 0x50, 0x63, (byte) 0xDD};
+
+    /** Paper decodes the PROXY header behind the interceptor, so it gets the header at once and the rest later. */
+    @Test
+    void handsAProxyHeaderToTheServerAndThenNegotiates() throws Exception {
+        for (byte[] header : new byte[][] {PROXY_V1, PROXY_V2}) {
+            setUp();
+            outcomes.clear();
+            open(true);
+            byte[] login = concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart());
+            send(concat(header, login));
+            assertArrayEquals(header, sink.bytes.toByteArray(), "only the header before the negotiation ends");
+
+            negotiate();
+
+            assertEquals(List.of(Outcome.UPGRADED), outcomes);
+            assertArrayEquals(concat(header, login), sink.bytes.toByteArray());
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    @Test
+    void waitsForAProxyHeaderThatArrivesOneByteAtATime() throws Exception {
+        for (byte[] header : new byte[][] {PROXY_V1, PROXY_V2}) {
+            setUp();
+            outcomes.clear();
+            open(true);
+            byte[] login = concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart());
+            for (byte b : concat(header, login)) {
+                send(new byte[] {b});
+            }
+            assertArrayEquals(header, sink.bytes.toByteArray());
+
+            negotiate();
+
+            assertEquals(List.of(Outcome.UPGRADED), outcomes);
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    /** A handshake can start with the same byte as a version 2 header (a frame of 13) or version 1 (80, 'P'). */
+    @Test
+    void aHandshakeThatStartsLikeAProxyHeaderIsStillAHandshake() throws Exception {
+        for (String host : new String[] {"a.test", "a".repeat(73)}) {
+            setUp();
+            outcomes.clear();
+            open(true);
+            byte[] handshake = handshake(CURRENT_PROTOCOL, host, 2);
+            assertTrue(handshake[0] == 0x0D || handshake[0] == 'P', "first byte " + handshake[0]);
+            for (byte b : concat(handshake, loginStart())) {
+                send(new byte[] {b});
+            }
+            assertEquals(0, sink.bytes.size());
+
+            negotiate();
+
+            assertEquals(List.of(Outcome.UPGRADED), outcomes);
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    @Test
+    void stillRefusesWhatFollowsAProxyHeaderWhenItIsNotALogin() {
+        open(true);
+        send(concat(PROXY_V2, PROXY_V2));
+        assertFalse(channel.isOpen());
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+        assertArrayEquals(PROXY_V2, sink.bytes.toByteArray());
+    }
+
+    private void negotiate() throws HandshakeException {
+        Request hello = readRequest();
+        send(response(hello.messageId(), answer(hello)));
+        Request handshakeQuery = readRequest();
+        send(response(handshakeQuery.messageId(), answer(handshakeQuery)));
+    }
+
     // --- the negotiation ---------------------------------------------------------------------------------------
 
     @Test
