@@ -14,7 +14,7 @@ public final class Interceptors {
     public static Function<Channel, LoginInterceptor> factory(CryptPacketServer state, Logger logger) {
         boolean require = state.config().requireEncryption();
         return channel -> new LoginInterceptor(state::newNegotiator, require, (outcome, detail) -> {
-            String peer = String.valueOf(channel.remoteAddress());
+            String peer = LoginInterceptor.peer(channel);
             switch (outcome) {
                 case UPGRADED -> logger.log(Level.FINE, "[{0}] connection encrypted", peer);
                 case VANILLA -> logger.log(Level.FINE, "[{0}] not encrypted: {1}", new Object[] {peer, detail});

@@ -5,10 +5,13 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFutureListener;
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.util.AttributeKey;
 import io.netty.util.concurrent.ScheduledFuture;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -28,6 +31,9 @@ import java.util.function.Supplier;
  * <p>Behind a load balancer the connection starts with a PROXY protocol header. Paper decodes it in a handler behind
  * this one, so the header is handed on as soon as it is complete and the login is read after it. A server that does
  * not expect the header drops the connection when it sees it, as it would without this handler.
+ *
+ * <p>The channel's remote address is then the load balancer's. The log names the sender instead, taken from the
+ * header as the server's own decoder reads it, so a header sent to a server that expects none is not believed.
  */
 public final class LoginInterceptor extends ChannelInboundHandlerAdapter implements LoginTransport {
 
@@ -55,6 +61,11 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     /** The longest version 1 line, CR LF included, and the fixed part of a version 2 header. */
     private static final int PROXY_V1_MAX = 107;
     private static final int PROXY_V2_FIXED = 16;
+    /** Netty's classes, by name: not every server ships them. */
+    private static final String PROXY_DECODER = "io.netty.handler.codec.haproxy.HAProxyMessageDecoder";
+    private static final String PROXY_MESSAGE = "io.netty.handler.codec.haproxy.HAProxyMessage";
+    private static final String SENDER_NAME = "cryptpacket-proxy-sender";
+    private static final AttributeKey<String> SENDER = AttributeKey.valueOf(SENDER_NAME);
 
     private enum State { HANDSHAKE, LOGIN_START, NEGOTIATING, DONE }
 
@@ -80,6 +91,12 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
         this.listener = listener;
     }
 
+    /** Who is at the other end of {@code channel}, for the log. */
+    public static String peer(Channel channel) {
+        String sender = channel.attr(SENDER).get();
+        return sender != null ? sender : String.valueOf(channel.remoteAddress());
+    }
+
     @Override
     public void handlerAdded(ChannelHandlerContext ctx) {
         context = ctx;
@@ -100,6 +117,7 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) {
         if (state == State.DONE || !(msg instanceof ByteBuf buffer)) {
+            rememberSender(ctx.channel(), msg); // BungeeCord decodes the PROXY header in front of this handler
             ctx.fireChannelRead(msg);
             return;
         }
@@ -139,6 +157,7 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
             }
             proxyHeaderPossible = false;
             if (header > 0) {
+                watchProxyDecoder(ctx);
                 ctx.fireChannelRead(cumulation.readBytes(header));
                 return true;
             }
@@ -219,6 +238,38 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
             }
         }
         return true;
+    }
+
+    /** Reads the sender from the PROXY header decoder behind this handler, as Paper installs it. */
+    private static void watchProxyDecoder(ChannelHandlerContext ctx) {
+        for (Map.Entry<String, ChannelHandler> entry : ctx.pipeline()) {
+            if (entry.getValue().getClass().getName().equals(PROXY_DECODER)) {
+                ctx.pipeline().addAfter(entry.getKey(), SENDER_NAME, new ChannelInboundHandlerAdapter() {
+                    @Override
+                    public void channelRead(ChannelHandlerContext probe, Object msg) {
+                        rememberSender(probe.channel(), msg);
+                        probe.pipeline().remove(this);
+                        probe.fireChannelRead(msg);
+                    }
+                });
+                return;
+            }
+        }
+    }
+
+    private static void rememberSender(Channel channel, Object msg) {
+        if (!msg.getClass().getName().equals(PROXY_MESSAGE)) {
+            return;
+        }
+        try {
+            Object address = msg.getClass().getMethod("sourceAddress").invoke(msg);
+            Object port = msg.getClass().getMethod("sourcePort").invoke(msg);
+            if (address != null) { // null for the load balancer's own health checks
+                channel.attr(SENDER).set("/" + address + ":" + port);
+            }
+        } catch (ReflectiveOperationException e) {
+            // the log then names the load balancer
+        }
     }
 
     /** Returns {protocol, nextState}, or null when the frame is not a well-formed Handshake. */

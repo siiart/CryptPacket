@@ -22,6 +22,7 @@ dependencies {
     compileOnly("io.netty:netty-transport:4.1.141.Final")
 
     testImplementation("io.netty:netty-codec:4.1.141.Final")
+    testImplementation("io.netty:netty-codec-haproxy:4.1.141.Final")
     testImplementation("io.netty:netty-transport:4.1.141.Final")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")

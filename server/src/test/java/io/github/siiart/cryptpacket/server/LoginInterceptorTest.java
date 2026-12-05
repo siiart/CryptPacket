@@ -23,6 +23,8 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.handler.codec.haproxy.HAProxyMessageDecoder;
+import io.netty.util.ReferenceCountUtil;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -43,7 +45,10 @@ class LoginInterceptorTest {
 
         @Override
         public void channelRead(ChannelHandlerContext ctx, Object msg) {
-            ByteBuf buffer = (ByteBuf) msg;
+            if (!(msg instanceof ByteBuf buffer)) {
+                ReferenceCountUtil.release(msg); // a decoded PROXY header
+                return;
+            }
             byte[] copy = ByteBufUtil.getBytes(buffer);
             bytes.write(copy, 0, copy.length);
             buffer.release();
@@ -350,6 +355,35 @@ class LoginInterceptorTest {
         assertFalse(channel.isOpen());
         assertEquals(List.of(Outcome.REJECTED), outcomes);
         assertArrayEquals(PROXY_V2, sink.bytes.toByteArray());
+    }
+
+    /** Paper decodes the header behind the interceptor, BungeeCord in front of it. */
+    @Test
+    void namesTheSenderGivenByAProxyHeaderTheServerDecodes() {
+        for (byte[] header : new byte[][] {PROXY_V1, PROXY_V2}) {
+            for (boolean decoderInFront : new boolean[] {false, true}) {
+                open(true);
+                String interceptor = channel.pipeline().context(LoginInterceptor.class).name();
+                if (decoderInFront) {
+                    channel.pipeline().addBefore(interceptor, "haproxy-decoder", new HAProxyMessageDecoder());
+                } else {
+                    channel.pipeline().addAfter(interceptor, "haproxy-decoder", new HAProxyMessageDecoder());
+                }
+
+                send(concat(header, handshake(340, "example.org", 2)));
+
+                assertEquals("/192.0.2.1:50000", LoginInterceptor.peer(channel), "decoder in front: " + decoderInFront);
+                channel.finishAndReleaseAll();
+            }
+        }
+    }
+
+    /** Without a decoder the server does not expect the header, so anyone could have written that address. */
+    @Test
+    void doesNotBelieveAProxyHeaderTheServerDoesNotDecode() {
+        open(true);
+        send(concat(PROXY_V1, handshake(340, "example.org", 2)));
+        assertEquals(String.valueOf(channel.remoteAddress()), LoginInterceptor.peer(channel));
     }
 
     private void negotiate() throws HandshakeException {
