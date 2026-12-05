@@ -34,7 +34,13 @@ class ServerIdTest {
 
     @Test
     void treatsABareIpv6AddressAsAHostWithTheDefaultPort() {
-        assertEquals("::1:25565", ServerId.normalize("::1"));
+        assertEquals("[::1]:25565", ServerId.normalize("::1"));
+    }
+
+    @Test
+    void anIpv6AddressHasOneIdWithOrWithoutBrackets() {
+        assertEquals(ServerId.normalize("[2001:db8::1]"), ServerId.normalize("2001:DB8::1"));
+        assertEquals(ServerId.normalize("[2001:db8::1]:25565"), ServerId.of("2001:db8::1", 25565));
     }
 
     @Test

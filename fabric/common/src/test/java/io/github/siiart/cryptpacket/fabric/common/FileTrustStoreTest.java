@@ -34,6 +34,38 @@ class FileTrustStoreTest {
     @TempDir
     Path directory;
 
+    /** Earlier versions saved a bare IPv6 address without brackets. */
+    @Test
+    void keepsWhatWasSavedForAnIpv6ServerWithoutBrackets() throws IOException {
+        Path file = directory.resolve("trust.json");
+        Files.writeString(file, "{\"version\":1,\"servers\":{\"2001:db8::1:25565\":{\"suite\":\"SHA256:old\"}},"
+                + "\"plaintext\":[\"::1:25565\"]}");
+        FileTrustStore store = FileTrustStore.open(file);
+
+        assertEquals(Optional.of("SHA256:old"), store.pinned("[2001:db8::1]:25565", "suite"));
+        assertTrue(store.acceptsPlaintext("[::1]:25565"));
+
+        store.pinIfAbsent("a:25565", "suite", "SHA256:one");
+        String saved = Files.readString(file);
+        assertTrue(saved.contains("\"[2001:db8::1]:25565\"") && saved.contains("\"[::1]:25565\""), saved);
+        assertFalse(saved.contains("\"2001:db8::1:25565\""), saved);
+    }
+
+    @Test
+    void theBracketedEntryWinsOverTheOneSavedWithoutBrackets() throws IOException {
+        for (boolean oldFirst : new boolean[] {true, false}) {
+            String old = "\"::1:25565\":{\"one\":\"SHA256:old\",\"two\":\"SHA256:kept\"}";
+            String current = "\"[::1]:25565\":{\"one\":\"SHA256:new\"}";
+            Path file = directory.resolve("trust-" + oldFirst + ".json");
+            Files.writeString(file, "{\"version\":1,\"servers\":{"
+                    + (oldFirst ? old + "," + current : current + "," + old) + "}}");
+            FileTrustStore store = FileTrustStore.open(file);
+
+            assertEquals(Optional.of("SHA256:new"), store.pinned("[::1]:25565", "one"));
+            assertEquals(Optional.of("SHA256:kept"), store.pinned("[::1]:25565", "two"));
+        }
+    }
+
     @Test
     void startsEmptyWhenTheFileIsMissing() {
         FileTrustStore store = FileTrustStore.open(directory.resolve("trust.json"));

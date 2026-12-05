@@ -45,7 +45,9 @@ public final class ServerId {
             }
         } else {
             int colon = value.lastIndexOf(':');
-            if (colon >= 0 && value.indexOf(':') == colon) {
+            if (colon >= 0 && value.indexOf(':') != colon) {
+                host = "[" + value + "]"; // a bare IPv6 address, which cannot carry a port
+            } else if (colon >= 0) {
                 host = value.substring(0, colon);
                 port = parsePort(value.substring(colon + 1), address);
             }
@@ -57,6 +59,13 @@ public final class ServerId {
             throw new IllegalArgumentException("invalid address: " + address);
         }
         return host + ":" + port;
+    }
+
+    /** The current form of a saved id: a bare IPv6 address used to be saved as the address followed by ":port". */
+    static String upgrade(String id) {
+        int colon = id.lastIndexOf(':');
+        boolean bareIpv6 = id.indexOf('[') < 0 && id.indexOf(':') != colon;
+        return bareIpv6 ? "[" + id.substring(0, colon) + "]" + id.substring(colon) : id;
     }
 
     private static int parsePort(String text, String address) {

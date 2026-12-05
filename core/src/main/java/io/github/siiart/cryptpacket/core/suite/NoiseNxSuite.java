@@ -99,7 +99,8 @@ public final class NoiseNxSuite implements HandshakeSuite {
 
     @Override
     public ServerSession newServer(byte[] prologue, StaticKey identity) {
-        X25519.KeyPair pair = X25519.fromPrivate(identity.privateKey());
+        // The public key is already known; deriving it again would cost a scalar multiplication per login.
+        X25519.KeyPair pair = new X25519.KeyPair(identity.privateKey(), identity.publicKey());
         return new Server(kem == null
                 ? NoiseNx.responder(cipher, prologue, pair)
                 : NoiseNx.hybridResponder(kem, cipher, prologue, pair));

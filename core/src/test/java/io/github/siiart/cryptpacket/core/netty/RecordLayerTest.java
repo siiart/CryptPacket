@@ -24,8 +24,26 @@ import org.junit.jupiter.api.Test;
 
 class RecordLayerTest {
 
+    @Test
+    void sealsAndOpensTheStartOfALargerBuffer() {
+        byte[] plaintext = new byte[100];
+        java.util.Arrays.fill(plaintext, (byte) 7);
+        byte[] record = new byte[200];
+        byte[] opened = new byte[200];
+
+        int sealed = senderCipher.seal(plaintext, 40, record);
+        int length = receiverCipher.open(record, sealed, opened);
+
+        assertEquals(40 + senderCipher.overhead(), sealed);
+        assertEquals(40, length);
+        assertArrayEquals(java.util.Arrays.copyOf(plaintext, 40), java.util.Arrays.copyOf(opened, length));
+    }
+
     private EmbeddedChannel clientChannel;
     private EmbeddedChannel serverChannel;
+    /** A second pair of ciphers that no channel uses. */
+    private RecordCipher senderCipher;
+    private RecordCipher receiverCipher;
 
     @BeforeEach
     void setUp() throws HandshakeException {
@@ -41,6 +59,12 @@ class RecordLayerTest {
         serverChannel = new EmbeddedChannel();
         RecordLayer.install(clientChannel.pipeline(), clientCipher);
         RecordLayer.install(serverChannel.pipeline(), serverCipher);
+
+        HandshakeSuite.ClientSession sender = suite.newClient(prologue);
+        HandshakeSuite.ServerSession receiver = suite.newServer(prologue, suite.generateIdentity());
+        sender.receive(receiver.respond(sender.firstMessage()));
+        senderCipher = sender.transport();
+        receiverCipher = receiver.transport();
     }
 
     @Test
@@ -53,6 +77,54 @@ class RecordLayerTest {
             serverChannel.writeInbound(Unpooled.wrappedBuffer(frame));
         }
         assertArrayEquals(message, drainInbound(serverChannel));
+    }
+
+    /** The handlers behind the layer, such as BungeeCord's framing, copy a buffer that is not direct. */
+    @Test
+    void deliversPlaintextInDirectBuffers() {
+        serverChannel.writeInbound(Unpooled.wrappedBuffer(sealed("hello".getBytes(StandardCharsets.US_ASCII))[0]));
+
+        ByteBuf delivered = serverChannel.readInbound();
+        assertTrue(delivered.isDirect());
+        delivered.release();
+    }
+
+    /** A short record after a long one must carry nothing of the long one. */
+    @Test
+    void deliversRecordsOfVaryingSizesExactly() {
+        Random random = new Random(3);
+        for (int size : new int[] {70_000, 1, 65_519, 17, 3000, 2}) {
+            byte[] message = new byte[size];
+            random.nextBytes(message);
+            for (byte[] frame : sealed(message)) {
+                serverChannel.writeInbound(Unpooled.wrappedBuffer(frame));
+            }
+            assertArrayEquals(message, drainInbound(serverChannel), "size " + size);
+        }
+    }
+
+    /** The suites share the layer, but each cipher has its own rules for writing into a caller's buffer. */
+    @Test
+    void carriesRecordsSealedWithAesGcm() throws HandshakeException {
+        NoiseNxSuite suite = NoiseNxSuite.aesGcm();
+        byte[] prologue = "aes".getBytes(StandardCharsets.US_ASCII);
+        HandshakeSuite.ClientSession client = suite.newClient(prologue);
+        HandshakeSuite.ServerSession server = suite.newServer(prologue, suite.generateIdentity());
+        client.receive(server.respond(client.firstMessage()));
+        clientChannel = new EmbeddedChannel();
+        serverChannel = new EmbeddedChannel();
+        RecordLayer.install(clientChannel.pipeline(), client.transport());
+        RecordLayer.install(serverChannel.pipeline(), server.transport());
+
+        Random random = new Random(4);
+        for (int size : new int[] {70_000, 1, 3000}) {
+            byte[] message = new byte[size];
+            random.nextBytes(message);
+            for (byte[] frame : sealed(message)) {
+                serverChannel.writeInbound(Unpooled.wrappedBuffer(frame));
+            }
+            assertArrayEquals(message, drainInbound(serverChannel), "size " + size);
+        }
     }
 
     @Test

@@ -22,6 +22,8 @@ import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.ChannelOutboundHandlerAdapter;
+import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.haproxy.HAProxyMessageDecoder;
 import io.netty.util.ReferenceCountUtil;
@@ -629,6 +631,39 @@ class LoginInterceptorTest {
         send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), frame(new byte[] {0x05, 0x00})));
         assertEquals(0, sink.bytes.size());
         assertFalse(channel.isOpen());
+    }
+
+    // --- after a refusal ----------------------------------------------------------------------------------------
+
+    /** The connection of a refusal does not close at once; this one never does. */
+    private void keepOpenAfterRefusals() {
+        channel.pipeline().addFirst(new ChannelOutboundHandlerAdapter() {
+            @Override
+            public void close(ChannelHandlerContext ctx, ChannelPromise promise) {
+            }
+        });
+    }
+
+    @Test
+    void dropsWhatArrivesAfterADisconnectedRefusal() {
+        open(true);
+        keepOpenAfterRefusals();
+        send(handshake(340, "example.org", 2));
+        ByteBuf late = Unpooled.wrappedBuffer(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        channel.writeInbound(late);
+        assertEquals(0, sink.bytes.size());
+        assertEquals(0, late.refCnt());
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
+    }
+
+    @Test
+    void dropsWhatArrivesAfterASilentRefusal() {
+        open(true);
+        keepOpenAfterRefusals();
+        send(new byte[] {0x03, 0x7f, 0x7f, 0x7f});
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        assertEquals(0, sink.bytes.size());
+        assertEquals(List.of(Outcome.REJECTED), outcomes);
     }
 
     // --- failures of the negotiation itself ---------------------------------------------------------------------

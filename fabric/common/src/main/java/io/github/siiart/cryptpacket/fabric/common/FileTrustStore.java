@@ -168,21 +168,27 @@ public final class FileTrustStore implements TrustStore, PlaintextChoices {
             throw new IllegalStateException("unsupported trust file version");
         }
         for (Map.Entry<String, JsonElement> server : root.getAsJsonObject("servers").entrySet()) {
-            Map<String, String> suites = new TreeMap<>();
+            String id = ServerId.upgrade(server.getKey());
+            boolean current = id.equals(server.getKey());
+            Map<String, String> suites = target.servers().computeIfAbsent(id, key -> new TreeMap<>());
             for (Map.Entry<String, JsonElement> suite : server.getValue().getAsJsonObject().entrySet()) {
                 if (!suite.getValue().isJsonPrimitive() || !suite.getValue().getAsJsonPrimitive().isString()) {
                     throw new IllegalStateException("fingerprint must be a string");
                 }
-                suites.put(suite.getKey(), suite.getValue().getAsString());
+                // Where both forms of an id were saved, the current one wins.
+                if (current) {
+                    suites.put(suite.getKey(), suite.getValue().getAsString());
+                } else {
+                    suites.putIfAbsent(suite.getKey(), suite.getValue().getAsString());
+                }
             }
-            target.servers().put(server.getKey(), suites);
         }
         if (root.has("plaintext")) {
             for (JsonElement server : root.getAsJsonArray("plaintext")) {
                 if (!server.isJsonPrimitive() || !server.getAsJsonPrimitive().isString()) {
                     throw new IllegalStateException("server must be a string");
                 }
-                target.plaintext().add(server.getAsString());
+                target.plaintext().add(ServerId.upgrade(server.getAsString()));
             }
         }
     }

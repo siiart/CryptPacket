@@ -145,7 +145,8 @@ public final class ClientNegotiator {
             throw e;
         } catch (RuntimeException e) {
             fail();
-            throw new HandshakeException(Reason.INTERNAL, "internal error", e);
+            // The cause is part of the message because callers log only that.
+            throw new HandshakeException(Reason.INTERNAL, "internal error: " + e, e);
         }
     }
 

@@ -13,4 +13,13 @@ public interface RecordCipher {
 
     /** Throws {@link io.github.siiart.cryptpacket.core.crypto.CryptoException} when authentication fails. */
     byte[] open(byte[] record);
+
+    /**
+     * Seals the first {@code length} bytes of {@code plaintext} into {@code record}, which has room for them and the
+     * {@link #overhead()}. Returns the length of the record.
+     */
+    int seal(byte[] plaintext, int length, byte[] record);
+
+    /** Like {@link #open(byte[])} for the first {@code length} bytes; returns the length of the plaintext. */
+    int open(byte[] record, int length, byte[] plaintext);
 }

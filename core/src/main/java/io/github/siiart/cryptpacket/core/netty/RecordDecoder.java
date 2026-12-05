@@ -2,7 +2,6 @@ package io.github.siiart.cryptpacket.core.netty;
 
 import io.github.siiart.cryptpacket.core.record.RecordCipher;
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.ByteToMessageDecoder;
 import io.netty.handler.codec.CorruptedFrameException;
@@ -25,7 +24,7 @@ public final class RecordDecoder extends ByteToMessageDecoder {
             return;
         }
         try {
-            decodeRecord(in, out);
+            decodeRecord(ctx, in, out);
         } catch (RuntimeException e) {
             failed = true;
             in.skipBytes(in.readableBytes());
@@ -34,7 +33,7 @@ public final class RecordDecoder extends ByteToMessageDecoder {
         }
     }
 
-    private void decodeRecord(ByteBuf in, List<Object> out) {
+    private void decodeRecord(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
         if (in.readableBytes() < 2) {
             return;
         }
@@ -46,9 +45,11 @@ public final class RecordDecoder extends ByteToMessageDecoder {
             return;
         }
         in.skipBytes(2);
-        byte[] record = new byte[length];
-        in.readBytes(record);
-        out.add(Unpooled.wrappedBuffer(cipher.open(record)));
+        Scratch scratch = Scratch.current();
+        in.readBytes(scratch.record, 0, length);
+        int opened = cipher.open(scratch.record, length, scratch.plaintext);
+        // Direct, because the handlers behind this one would otherwise copy it into a direct buffer themselves.
+        out.add(ctx.alloc().directBuffer(opened).writeBytes(scratch.plaintext, 0, opened));
     }
 
     @Override

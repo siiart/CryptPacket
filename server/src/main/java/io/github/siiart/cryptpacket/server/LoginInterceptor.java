@@ -9,6 +9,7 @@ import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.util.AttributeKey;
+import io.netty.util.ReferenceCountUtil;
 import io.netty.util.concurrent.ScheduledFuture;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -68,8 +69,11 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     private static final String SENDER_NAME = "cryptpacket-proxy-sender";
     private static final AttributeKey<String> SENDER = AttributeKey.valueOf(SENDER_NAME);
 
-    /** LEGACY_PING: the server has what may be a short legacy ping, and nothing more may reach it. */
-    private enum State { HANDSHAKE, LOGIN_START, NEGOTIATING, LEGACY_PING, DONE }
+    /**
+     * LEGACY_PING: the server has what may be a short legacy ping, and nothing more may reach it.
+     * REJECTED: the connection is closing, and what still arrives is dropped. DONE: the server gets everything.
+     */
+    private enum State { HANDSHAKE, LOGIN_START, NEGOTIATING, LEGACY_PING, REJECTED, DONE }
 
     private final Supplier<ServerNegotiator> negotiators;
     private final boolean requireEncryption;
@@ -118,6 +122,10 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
 
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) {
+        if (state == State.REJECTED) {
+            ReferenceCountUtil.release(msg);
+            return;
+        }
         if (state == State.DONE || !(msg instanceof ByteBuf buffer)) {
             rememberSender(ctx.channel(), msg); // BungeeCord decodes the PROXY header in front of this handler
             ctx.fireChannelRead(msg);
@@ -141,12 +149,12 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     }
 
     private void process(ChannelHandlerContext ctx) {
-        while (state != State.DONE && cumulation.isReadable()) {
+        while (!ended() && cumulation.isReadable()) {
             boolean progressed = switch (state) {
                 case HANDSHAKE -> readHandshake(ctx);
                 case LOGIN_START -> readLoginStart(ctx);
                 case NEGOTIATING -> readResponse();
-                case LEGACY_PING, DONE -> false;
+                case LEGACY_PING, REJECTED, DONE -> false;
             };
             if (!progressed) {
                 return;
@@ -440,7 +448,7 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     // --- Outcomes --------------------------------------------------------------------------------------------
 
     private void onOutcome(LoginNegotiation.Outcome outcome, String detail) {
-        if (state == State.DONE) {
+        if (ended()) {
             return;
         }
         finish(outcome, detail, null);
@@ -451,7 +459,7 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
         ChannelHandlerContext ctx = context;
         ByteBuf release = held;
         held = null;
-        state = State.DONE;
+        state = outcome == LoginNegotiation.Outcome.REJECTED ? State.REJECTED : State.DONE;
         cancelTimeout();
         pendingResponse = null;
         if (outcome == LoginNegotiation.Outcome.REJECTED) {
@@ -474,7 +482,7 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
 
     /** A protocol violation or timeout while negotiating: the connection is refused. */
     private void abort(String detail) {
-        if (state == State.DONE) {
+        if (ended()) {
             return;
         }
         finish(LoginNegotiation.Outcome.REJECTED, detail, LoginNegotiation.FAILED_MESSAGE);
@@ -498,7 +506,7 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
         ByteBuf discard = held;
         held = null;
         release(discard);
-        state = State.DONE;
+        state = State.REJECTED;
         cancelTimeout();
         ctx.close();
         try {
@@ -521,6 +529,10 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
             ctx.fireChannelRead(cumulation.readBytes(cumulation.readableBytes()));
         }
         removeSelf(ctx);
+    }
+
+    private boolean ended() {
+        return state == State.REJECTED || state == State.DONE;
     }
 
     private void removeSelf(ChannelHandlerContext ctx) {

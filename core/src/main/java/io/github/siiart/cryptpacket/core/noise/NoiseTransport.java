@@ -29,4 +29,14 @@ public final class NoiseTransport implements RecordCipher {
     public byte[] open(byte[] record) {
         return receive.decryptWithAd(NO_AD, record);
     }
+
+    @Override
+    public int seal(byte[] plaintext, int length, byte[] record) {
+        return send.encryptWithAd(NO_AD, plaintext, length, record);
+    }
+
+    @Override
+    public int open(byte[] record, int length, byte[] plaintext) {
+        return receive.decryptWithAd(NO_AD, record, length, plaintext);
+    }
 }

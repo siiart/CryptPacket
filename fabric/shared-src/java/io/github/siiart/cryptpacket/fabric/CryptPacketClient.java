@@ -221,7 +221,10 @@ public final class CryptPacketClient implements ClientModInitializer {
                     + "\nPresented: " + change.presentedFingerprint()
                     + "\nContinue only if the server operator announced a new key.";
         }
-        return e.getMessage();
+        // The cause of an internal error may name local paths, which belong in the log and not on the screen.
+        return e.reason() == HandshakeException.Reason.INTERNAL
+                ? "internal error - see the game log"
+                : e.getMessage();
     }
 
     private static String serverId(ClientHandshakePacketListenerImpl handler) {

@@ -229,6 +229,8 @@ class NegotiationTest {
         HandshakeException e = assertThrows(HandshakeException.class, () -> server.onSelection(selection));
         assertEquals(Reason.INTERNAL, e.reason());
         assertSame(failure, e.getCause());
+        // Callers log the message only, so it has to say what failed.
+        assertTrue(e.getMessage().contains("boom"), e.getMessage());
         assertEquals(Reason.PROTOCOL_VIOLATION,
                 assertThrows(HandshakeException.class, () -> server.onSelection(selection)).reason());
     }
@@ -264,8 +266,9 @@ class NegotiationTest {
         ClientNegotiator client = client(List.of(SUITE_A), true, failing);
         byte[] query2 = server.onSelection(client.onHello(server.hello()));
 
-        assertEquals(Reason.INTERNAL,
-                assertThrows(HandshakeException.class, () -> client.onServerHandshake(query2)).reason());
+        HandshakeException e = assertThrows(HandshakeException.class, () -> client.onServerHandshake(query2));
+        assertEquals(Reason.INTERNAL, e.reason());
+        assertTrue(e.getMessage().contains("disk"), e.getMessage());
         assertEquals(Reason.PROTOCOL_VIOLATION,
                 assertThrows(HandshakeException.class, () -> client.onServerHandshake(query2)).reason());
     }
