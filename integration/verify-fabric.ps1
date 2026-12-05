@@ -1,5 +1,6 @@
 # Runs the CryptPacket Fabric client (dev harness) against the Docker stack and checks each scenario.
 # Requires Docker Desktop. Takes several minutes; the client window may be minimized.
+# Without -McVersion, client and backend run 26.3, or 1.21.8 for :fabric:mc-1.21.
 #   -Project :fabric:mc-1.21 -McVersion 1.21.1      the 1.21.x adapter on a 1.21.1 dev client (backend 1.21.1)
 #   -Task runProductionClient -GradleArgs '-PprodJar=<jar>'   a prebuilt (intermediary) jar on a real launcher
 param(
@@ -16,14 +17,12 @@ $compose = Join-Path $PSScriptRoot "docker\compose.yml"
 # PROXY_DIR selects another proxy directory (e.g. proxy-v3 with VELOCITY_VERSION=3.4.0-SNAPSHOT for Velocity 3.x).
 $proxyDir = if ($env:PROXY_DIR) { $env:PROXY_DIR } else { "proxy" }
 $pluginDir = Join-Path $PSScriptRoot "docker\$proxyDir\plugins\cryptpacket"
-$label = if ($McVersion) { "$($Project.Split(':')[-1])-$McVersion-$Task" } else { "" }
-$work = Join-Path $root ".tmp\fabric-verify$(if ($label) { "-$label" })"
+# The client and the backend must run the same version; a dev client's own default is the oldest of its project.
+if (-not $McVersion) { $McVersion = if ($Project -like "*mc-1.21") { "1.21.8" } else { "26.3" } }
+$work = Join-Path $root ".tmp\fabric-verify-$($Project.Split(':')[-1])-$McVersion-$Task"
+$env:MC_VERSION = $McVersion
 # The up-front build compiles against the project's default version; -Pmc only applies to the launched task.
-$runArgs = $GradleArgs
-if ($McVersion) {
-    $env:MC_VERSION = $McVersion
-    $runArgs = @("-Pmc=$McVersion") + $GradleArgs
-}
+$runArgs = @("-Pmc=$McVersion") + $GradleArgs
 $failed = 0
 $cpEvent = "event=(downgrade_refused|handshake_failed|approval_offered|blocked)"
 
