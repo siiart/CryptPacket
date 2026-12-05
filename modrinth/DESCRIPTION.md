@@ -6,7 +6,7 @@
 
 # CryptPacket
 
-Authenticated encryption between Minecraft Java clients and a server or proxy.
+Authenticated encryption between Minecraft Java clients and servers.
 
 CryptPacket exchanges keys at login, by default with a post-quantum X25519+ML-KEM-768 hybrid, then encrypts and authenticates every packet.
 It is meant to be stronger than Java Edition's own encryption, which relies on RSA-1024 and cannot detect tampering.
@@ -112,7 +112,7 @@ Copyright (C) 2026 siiart. GPL-3.0-only.
 
 ## 日本語
 
-Minecraft Java版のクライアントと、サーバーまたはプロキシの間の通信を、認証付き暗号で保護します。
+Minecraft Java版のクライアントとサーバーの間の通信を、認証付き暗号で保護します。
 
 CryptPacket はログイン時に鍵を交換し（既定では耐量子の X25519+ML-KEM-768 ハイブリッド方式）、以降のすべてのパケットを暗号化して、改ざんを検出できるようにします。
 RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化より、強固な保護を目指しています。

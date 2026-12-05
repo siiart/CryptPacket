@@ -6,7 +6,7 @@
 
 # CryptPacket
 
-Authenticated encryption between Minecraft Java clients and a server or proxy.
+Authenticated encryption between Minecraft Java clients and servers.
 
 CryptPacket exchanges keys at login, by default with a post-quantum X25519+ML-KEM-768 hybrid, then encrypts and authenticates every packet.
 It is meant to be stronger than Java Edition's own encryption, which relies on RSA-1024 and cannot detect tampering.
@@ -147,30 +147,74 @@ The plugin uses the BungeeCord API `ProxyServer.Unsafe#setFrontendChannelInitial
 
 ## Fabric client
 
-Client-side only. Pick the jar that matches the client's Minecraft version (see [What you need](#what-you-need)).
+Client-side only. Pick the jar that matches the client's Minecraft version (see [What you need](#what-you-need)). Everyday use is described in [For players](#for-players); the details are below.
 
-**Pinning**: compare the fingerprint pinned on the first connection with the one the server operator published. Pins are keyed by the address typed in the server list (`host:port`, lower case, default port 25565), so the same server under another name is a separate pin. A connection without a server-list entry uses the host name it was opened with. Several clients may share one config directory: every change re-reads `trust.json` under a lock (`trust.json.lock`), so pins made by another client are kept.
+### Pins and key changes
 
-**Changed key**: the "Trust the new key..." button stays available for 10 minutes after the refusal. After you accept, the same button reconnects with the server-list entry that was refused (it is disabled when the connection had no entry; use the server list then). The same button appears when a pinned server uses a suite you have no pin for and presents a different key; the dialog then shows no pinned key for that suite. Approving a key drops the server's other pins, so the replaced key is not accepted under any suite.
+Compare the fingerprint pinned on the first connection with the one the server operator published.
 
-**Server stopped encrypting**: a pinned server that does not encrypt is refused, and the disconnect screen offers "Join without encryption...". After a warning it reconnects with the same server-list entry. Once that join succeeds, the choice is saved in `trust.json` (the `plaintext` list) and the server is joined without asking, so a server that removed CryptPacket does not keep prompting. The pin is kept: when the server offers CryptPacket again the choice is dropped, the same key is accepted as before and a different one needs approval. A stripped layer looks the same as a server that removed CryptPacket, and an attacker who stays on the path is not reported again, so use the button only when you believe the server really stopped using it. To be asked again before then, remove the address from the `plaintext` list. The button is not shown when the trust data is unreadable or the connection had no server-list entry.
+- A pin belongs to the address typed in the server list (`host:port`, lower case, default port 25565), so the same server under another name is a separate pin. Without a server-list entry, the host name used to open the connection counts.
+- After a refusal, "Trust the new key..." is available for 10 minutes. Once you accept, the same button reconnects. If the connection had no server-list entry, it is disabled; use the server list.
+- The button also appears when a pinned server uses a suite you have no pin for and presents a different key.
+- Approving a key drops the server's other pins, so the replaced key is not accepted under any suite.
+- Several clients may share one config directory without losing each other's pins.
 
-**Settings**: the "CryptPacket" button in the top right corner of the server list opens them, and so does the mod's entry in [Mod Menu](https://modrinth.com/mod/modmenu) when that is installed (it is not required). There are two kinds of switches, saved to `config/cryptpacket.json` when you leave the screen and used from the next connection:
+### When a server stops encrypting
 
-- **Encryption**: off makes the client behave as if the mod were not installed. Servers that require encryption refuse it, and pinned servers are no longer refused when they do not encrypt. Turning it off asks for a confirmation. Pins are kept.
-- **Key exchange**: X25519+ML-KEM-768, X25519 and X25519+ML-KEM-1024, each switching both of its ciphers (ChaCha20-Poly1305 and AES-256-GCM); at least one stays on. To accept only one cipher, edit the file; the screen then shows `partly`. The order is the server's: the client takes the first offered suite that it accepts. If a server offers suites this version knows but all of them are off, the connection is refused with their names. If it offers only suites unknown to this version, an unpinned server is joined without CryptPacket encryption (the log says `event=unencrypted_fallback`) and a pinned one is refused.
+A pinned server that does not encrypt is refused. "Join without encryption..." on that screen reconnects after a warning.
 
-**Unreadable files**: if `trust.json` or `cryptpacket.json` cannot be read, connections are refused until the file is fixed. The files are never overwritten or treated as empty. Connections to this machine (singleplayer and loopback addresses such as `localhost`) are still allowed, without encryption; LAN addresses are refused like any other server.
+> **Use it only if you believe the server really stopped using CryptPacket.** An attacker who strips the layer looks exactly the same, and is not reported again.
 
-**Debug screen**: F3 shows `CryptPacket: encrypted (<suite>)`, `CryptPacket: not encrypted` or, when it was turned off in the settings, `CryptPacket: off` in the left column, below the version line. Singleplayer worlds show nothing. The line is added by a mixin that is not required: if a Minecraft release changes that part of the debug screen, only the line is lost.
+- Once that join succeeds, the server goes on the `plaintext` list in `trust.json` and is joined without asking. Remove the address from the list to be asked again.
+- The pin is kept. When the server offers CryptPacket again, it leaves the list: the same key is accepted, a different one needs approval.
+- The button is not shown when the trust data is unreadable or the connection had no server-list entry.
 
-**Options file**: `config/cryptpacket.json` is optional; the settings screen writes it, or you can by hand while the game is closed (these are the defaults):
+### Settings
+
+Open them with the "CryptPacket" button in the top right corner of the server list, or from [Mod Menu](https://modrinth.com/mod/modmenu) if you have it (not required). They are saved when you leave the screen and apply from the next connection.
+
+| Setting | What it does |
+| --- | --- |
+| Encryption | Off makes the client behave as if the mod were not installed: servers that require encryption refuse it, and pinned servers that do not encrypt are no longer refused. Turning it off asks for confirmation. Pins are kept. |
+| Key exchange | X25519+ML-KEM-768, X25519 and X25519+ML-KEM-1024. Each switches both of its ciphers (ChaCha20-Poly1305 and AES-256-GCM). At least one stays on. |
+
+The server decides the order: the client takes the first offered suite that it accepts.
+
+- If every suite the server offers that this version knows is turned off, the connection is refused and they are named.
+- If the server offers only suites unknown to this version, a pinned server is refused. An unpinned one is joined without CryptPacket encryption (the log says `event=unencrypted_fallback`).
+
+### Debug screen
+
+F3 shows `CryptPacket: encrypted (<suite>)`, `CryptPacket: not encrypted` or `CryptPacket: off` (turned off in the settings), below the version line. Singleplayer worlds show nothing.
+
+### Files
+
+| File | Contents |
+| --- | --- |
+| `config/cryptpacket/trust.json` | Pins and the `plaintext` list |
+| `config/cryptpacket.json` | Settings (optional) |
+
+If either file cannot be read, connections are refused until it is fixed; it is never overwritten or treated as empty. Only connections to this machine (singleplayer, and loopback addresses such as `localhost`) are still allowed, without encryption. LAN addresses are refused like any other server.
+
+The settings screen writes `config/cryptpacket.json`, or you can edit it while the game is closed. The defaults:
 
 ```json
-{"enabled": true, "trustOnFirstUse": true, "suites": ["noise-nxhfs-25519+mlkem768-chachapoly-sha256", "noise-nxhfs-25519+mlkem768-aesgcm-sha256", "noise-nx-25519-chachapoly-sha256", "noise-nx-25519-aesgcm-sha256", "noise-nxhfs-25519+mlkem1024-chachapoly-sha256", "noise-nxhfs-25519+mlkem1024-aesgcm-sha256"]}
+{
+  "enabled": true,
+  "trustOnFirstUse": true,
+  "suites": [
+    "noise-nxhfs-25519+mlkem768-chachapoly-sha256",
+    "noise-nxhfs-25519+mlkem768-aesgcm-sha256",
+    "noise-nx-25519-chachapoly-sha256",
+    "noise-nx-25519-aesgcm-sha256",
+    "noise-nxhfs-25519+mlkem1024-chachapoly-sha256",
+    "noise-nxhfs-25519+mlkem1024-aesgcm-sha256"
+  ]
+}
 ```
 
-With `trustOnFirstUse` set to `false`, unknown servers are not pinned automatically; add the fingerprint to `trust.json` yourself before connecting (one suite is enough, the same key is then accepted for the others):
+- To accept only one cipher of a key exchange, edit `suites`; the settings screen then shows `partly`.
+- With `trustOnFirstUse` set to `false`, unknown servers are not pinned automatically. Add the fingerprint to `trust.json` before connecting; one suite is enough, and the same key is then accepted for the others:
 
 ```json
 {"version": 1, "servers": {"play.example.com:25565": {"noise-nx-25519-chachapoly-sha256": "SHA256:..."}}}
