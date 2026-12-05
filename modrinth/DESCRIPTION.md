@@ -1,3 +1,9 @@
+[Modrinth](https://modrinth.com/plugin/cryptpacket)
+|
+[CurseForge](https://curseforge.com/minecraft/mc-mods/cryptpacket)
+|
+[Github](https://github.com/siiart/CryptPacket)
+
 # CryptPacket
 
 Authenticated encryption between Minecraft Java clients and a server or proxy.
@@ -6,6 +12,16 @@ CryptPacket exchanges keys at login, by default with a post-quantum X25519+ML-KE
 It is meant to be stronger than Java Edition's own encryption, which relies on RSA-1024 and cannot detect tampering.
 
 Players without the mod can still join, unless the server turns on `require-encryption`.
+
+## How it works
+
+- The handshake is [Noise NX](https://noiseprotocol.org/) with X25519 and SHA-256. Records are sealed with ChaCha20-Poly1305 or AES-256-GCM.
+- With the hybrid, traffic recorded today stays secret as long as either X25519 or ML-KEM holds.
+- It runs in the login phase, with login plugin messages (`cryptpacket:hello`, `cryptpacket:handshake`). The server software itself never sees it; once it is done, every packet is sealed in a record.
+- The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one key for all suites, so adding a suite does not ask players to approve anything.
+- A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
+- A pinned server that stops encrypting is refused by the client, so downgrading is not silent. Only the player can allow it, and the choice ends when the server encrypts again.
+- Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
 
 ## What you need
 
@@ -39,6 +55,7 @@ Pins are stored in `config/cryptpacket/trust.json`.
 suites:
   - noise-nxhfs-25519+mlkem768-chachapoly-sha256  # post-quantum hybrid
   - noise-nx-25519-chachapoly-sha256
+  - noise-nxhfs-25519+mlkem1024-chachapoly-sha256  # used if a player turned the two above off
 
 # Disconnect clients that do not support CryptPacket.
 require-encryption: false
@@ -50,15 +67,28 @@ The PROXY protocol (HAProxy and other load balancers) can be enabled on Velocity
 
 Keep the files in `keys/` private. Replacing the key makes every client that pinned the old one ask its player to approve the new fingerprint.
 
-## How it works
+## Server configuration
 
-- The handshake is [Noise NX](https://noiseprotocol.org/) with X25519 and SHA-256. Records are sealed with ChaCha20-Poly1305 or AES-256-GCM.
-- With the hybrid, traffic recorded today stays secret as long as either X25519 or ML-KEM holds.
-- It runs in the login phase, with login plugin messages (`cryptpacket:hello`, `cryptpacket:handshake`). The server software itself never sees it; once it is done, every packet is sealed in a record.
-- The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one key for all suites, so adding a suite does not ask players to approve anything.
-- A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
-- A pinned server that stops encrypting is refused by the client, so downgrading is not silent. Only the player can allow it, and the choice ends when the server encrypts again.
-- Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
+| Server side | Config | Keys |
+| --- | --- | --- |
+| Velocity | `plugins/cryptpacket/config.toml` | `plugins/cryptpacket/keys/` |
+| Paper, Spigot, Bukkit, Folia | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
+| BungeeCord | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
+
+**Suites**:
+
+| Suite id | Key exchange | Cipher |
+| --- | --- | --- |
+| `noise-nxhfs-25519+mlkem768-chachapoly-sha256` | X25519 + ML-KEM-768 | ChaCha20-Poly1305 |
+| `noise-nxhfs-25519+mlkem768-aesgcm-sha256` | X25519 + ML-KEM-768 | AES-256-GCM |
+| `noise-nx-25519-chachapoly-sha256` | X25519 | ChaCha20-Poly1305 |
+| `noise-nx-25519-aesgcm-sha256` | X25519 | AES-256-GCM |
+| `noise-nxhfs-25519+mlkem1024-chachapoly-sha256` | X25519 + ML-KEM-1024 | ChaCha20-Poly1305 |
+| `noise-nxhfs-25519+mlkem1024-aesgcm-sha256` | X25519 + ML-KEM-1024 | AES-256-GCM |
+
+Clients accept all six by default. A config file that already exists is not changed. The hybrid suites are Noise `NXhfs`: the extension's `e1` and `ekem1` tokens carry an ML-KEM public key and ciphertext, which adds about 1.2 KB (ML-KEM-768) or 1.6 KB (ML-KEM-1024) to each direction of every login. Packets after the login are the same size with every suite. ML-KEM comes from Bouncy Castle (bundled), because Java 21 has none.
+
+New key files are readable only by their owner (mode `rw-------`; on Windows the ACL is reduced to the creating user). Files created by an earlier build keep their old permissions, so tighten them yourself.
 
 ## Limits
 
@@ -87,6 +117,16 @@ CryptPacket はログイン時に鍵を交換し（既定では耐量子の X255
 RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化より、強固な保護を目指しています。
 
 サーバーが `require-encryption` を有効にしていなければ、mod を入れていないプレイヤーも参加できます。
+
+### 仕組み
+
+- ハンドシェイクは、X25519 と SHA-256 を使う [Noise NX](https://noiseprotocol.org/) です。通信は ChaCha20-Poly1305 または AES-256-GCM で暗号化します。
+- ハイブリッド方式では、X25519 と ML-KEM のどちらか一方が破られなければ、いま記録された通信は秘密のまま保たれます。
+- ログインの段階で、ログインプラグインメッセージ（`cryptpacket:hello`、`cryptpacket:handshake`）を使って実行します。サーバー本体はこのやり取りを関知しません。完了後は、すべてのパケットが暗号化レコードに包まれます。
+- SSH と同じように、クライアントは初回の接続でサーバーの鍵をピン留めします。以降は、中間者が気づかれずに鍵をすり替えることはできません。初回の安全性は、指紋を確認するかどうかにかかっています。サーバーの鍵は全方式で 1 つなので、方式を追加してもプレイヤーに承認を求めることはありません。
+- CryptPacket を知らないクライアントやサーバーは「理解できない」と応答し、通常どおり接続が続きます。
+- ピン留め済みのサーバーが暗号化しなくなった場合は、クライアントが接続を拒否します。気づかないうちに平文へ切り替わることはありません。許可できるのはプレイヤー本人だけで、サーバーが再び暗号化すると許可は取り消されます。
+- Paper、Spigot、BungeeCord にはログイン段階の API がないため、プラグインが各接続の手前に小さな Netty ハンドラーを入れます。この仕込みに失敗した場合は暗号化なしでログインが続き、`require-encryption` が有効なら拒否します。
 
 ### 必要なもの
 
@@ -120,6 +160,7 @@ mod には Fabric Loader 0.20.1 以上と Fabric API が必要です。サーバ
 suites:
   - noise-nxhfs-25519+mlkem768-chachapoly-sha256  # 耐量子ハイブリッド
   - noise-nx-25519-chachapoly-sha256
+  - noise-nxhfs-25519+mlkem1024-chachapoly-sha256  # 上の 2 つをオフにしたプレイヤーが使う
 
 # CryptPacket 非対応のクライアントを切断する
 require-encryption: false
@@ -131,15 +172,28 @@ Velocity・Paper・BungeeCord の PROXY protocol（HAProxy などのロードバ
 
 `keys/` の中のファイルは公開しないでください。鍵を入れ替えると、以前の鍵をピン留めしたクライアントでは、プレイヤーが新しい指紋を承認するまで接続できません。
 
-### 仕組み
+### サーバーの設定
 
-- ハンドシェイクは、X25519 と SHA-256 を使う [Noise NX](https://noiseprotocol.org/) です。通信は ChaCha20-Poly1305 または AES-256-GCM で暗号化します。
-- ハイブリッド方式では、X25519 と ML-KEM のどちらか一方が破られなければ、いま記録された通信は秘密のまま保たれます。
-- ログインの段階で、ログインプラグインメッセージ（`cryptpacket:hello`、`cryptpacket:handshake`）を使って実行します。サーバー本体はこのやり取りを関知しません。完了後は、すべてのパケットが暗号化レコードに包まれます。
-- SSH と同じように、クライアントは初回の接続でサーバーの鍵をピン留めします。以降は、中間者が気づかれずに鍵をすり替えることはできません。初回の安全性は、指紋を確認するかどうかにかかっています。サーバーの鍵は全方式で 1 つなので、方式を追加してもプレイヤーに承認を求めることはありません。
-- CryptPacket を知らないクライアントやサーバーは「理解できない」と応答し、通常どおり接続が続きます。
-- ピン留め済みのサーバーが暗号化しなくなった場合は、クライアントが接続を拒否します。気づかないうちに平文へ切り替わることはありません。許可できるのはプレイヤー本人だけで、サーバーが再び暗号化すると許可は取り消されます。
-- Paper、Spigot、BungeeCord にはログイン段階の API がないため、プラグインが各接続の手前に小さな Netty ハンドラーを入れます。この仕込みに失敗した場合は暗号化なしでログインが続き、`require-encryption` が有効なら拒否します。
+| サーバー側 | 設定ファイル | 鍵 |
+| --- | --- | --- |
+| Velocity | `plugins/cryptpacket/config.toml` | `plugins/cryptpacket/keys/` |
+| Paper, Spigot, Bukkit, Folia | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
+| BungeeCord | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
+
+**方式**:
+
+| 方式の ID | 鍵交換 | 暗号 |
+| --- | --- | --- |
+| `noise-nxhfs-25519+mlkem768-chachapoly-sha256` | X25519 + ML-KEM-768 | ChaCha20-Poly1305 |
+| `noise-nxhfs-25519+mlkem768-aesgcm-sha256` | X25519 + ML-KEM-768 | AES-256-GCM |
+| `noise-nx-25519-chachapoly-sha256` | X25519 | ChaCha20-Poly1305 |
+| `noise-nx-25519-aesgcm-sha256` | X25519 | AES-256-GCM |
+| `noise-nxhfs-25519+mlkem1024-chachapoly-sha256` | X25519 + ML-KEM-1024 | ChaCha20-Poly1305 |
+| `noise-nxhfs-25519+mlkem1024-aesgcm-sha256` | X25519 + ML-KEM-1024 | AES-256-GCM |
+
+クライアントは、既定で 6 方式すべてを受け付けます。すでにある設定ファイルは変更されません。ハイブリッド方式は Noise の `NXhfs` です。拡張仕様の `e1` と `ekem1` で ML-KEM の公開鍵と暗号文を運ぶため、ログインのたびに、送受信それぞれが約 1.2 KB（ML-KEM-768）または約 1.6 KB（ML-KEM-1024）増えます。ログイン後のパケットの大きさは、どの方式でも同じです。ML-KEM は、Java 21 にないため、同梱の Bouncy Castle を使います。
+
+新しく作る鍵ファイルは、所有者だけが読めます（モード `rw-------`。Windows では、作成したユーザーだけに ACL を絞ります）。以前のビルドで作ったファイルは元の権限のままなので、必要に応じて自分で制限してください。
 
 ### 制限
 
