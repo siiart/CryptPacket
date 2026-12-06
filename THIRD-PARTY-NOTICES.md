@@ -23,7 +23,7 @@ Every distributed jar contains the classes of this library that ML-KEM needs, mo
 > COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 > OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-The Velocity plugin jar additionally bundles the following library unmodified.
+The Velocity plugin jar and the Fabric mod jars additionally bundle the following library unmodified.
 
 ## NightConfig (`com.electronwill.night-config:toml` 3.9.0)
 

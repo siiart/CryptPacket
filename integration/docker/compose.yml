@@ -71,6 +71,27 @@ services:
     volumes:
       - ${PAPER_PLUGINS_DIR:-./paper-plugins}:/plugins:ro
 
+  # A Fabric dedicated server with the CryptPacket mod, reachable on 25568. FABRIC_MODS_DIR holds the mod jar and
+  # Fabric API, FABRIC_CONFIG_DIR the config directory (cryptpacket/server.toml); the verification script assembles both.
+  fabric:
+    image: itzg/minecraft-server:java25
+    profiles: ["fabric"]
+    ports:
+      - "25568:25565"
+    environment:
+      EULA: "TRUE"
+      TYPE: FABRIC
+      VERSION: "${FABRIC_VERSION:-1.21.8}"
+      ONLINE_MODE: "FALSE"
+      MODE: creative
+      LEVEL_TYPE: flat
+      SPAWN_PROTECTION: "0"
+      MEMORY: 1G
+      JVM_OPTS: "${FABRIC_JVM_OPTS:-}"
+    volumes:
+      - ${FABRIC_MODS_DIR:-./fabric-mods}:/mods:ro
+      - ${FABRIC_CONFIG_DIR:-./fabric-config}:/config:ro
+
   # A BungeeCord proxy with the CryptPacket plugin, reachable on 25569, forwarding to the "minecraft" backend.
   # BUNGEE_CONFIG_DIR holds BungeeCord's config.yml, BUNGEE_PLUGINS_DIR the plugin jar and CryptPacket/config.yml.
   bungee:

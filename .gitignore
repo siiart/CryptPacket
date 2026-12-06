@@ -25,3 +25,5 @@ __pycache__/
 *.jks
 *.p12
 .local/
+integration/docker/fabric-mods/
+integration/docker/fabric-config/

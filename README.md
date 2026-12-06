@@ -22,19 +22,19 @@ Players without the mod can still join, unless the server turns on `require-encr
 - A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
 - A pinned server that stops encrypting is refused by the client, so downgrading is not silent. Only the player can allow it, and the choice ends when the server encrypts again.
 - Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
-- A server plugin that cannot start (a mistake in the config, a damaged key file) refuses every login. Logins continue unencrypted only if the config can still be parsed and `require-encryption` is `false` or not set.
+- A server plugin that cannot start (a mistake in the config, a damaged key file) refuses every login. Logins continue unencrypted only if the config can still be parsed and `require-encryption` is `false` or not set. A Fabric server stops instead of refusing logins, in the same cases.
 
 ## What you need
 
 | Where | File | Loader |
 | --- | --- | --- |
-| Player's game | `cryptpacket-fabric-<version>+1.21.jar` (Minecraft 1.21 - 1.21.11, Java 21+) | Fabric |
-| Player's game | `cryptpacket-fabric-<version>+26.jar` (Minecraft 26.1 - 26.3, Java 25+) | Fabric |
+| Player's game, Fabric server | `cryptpacket-fabric-<version>+1.21.jar` (Minecraft 1.21 - 1.21.11, Java 21+) | Fabric |
+| Player's game, Fabric server | `cryptpacket-fabric-<version>+26.jar` (Minecraft 26.1 - 26.3, Java 25+) | Fabric |
 | Paper, Spigot, Bukkit, Folia | `cryptpacket-bukkit-<version>.jar` | Paper / Spigot / Folia |
 | Velocity proxy | `cryptpacket-velocity-<version>.jar` | Velocity |
 | BungeeCord proxy | `cryptpacket-bungee-<version>.jar` | BungeeCord |
 
-The mod needs Fabric Loader 0.20.1 or newer and Fabric API. Server plugins need Java 21 or newer. Install the plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
+The mod needs Fabric Loader 0.20.1 or newer and Fabric API. The same jar serves on a dedicated Fabric server. Server plugins need Java 21 or newer. Install the plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
 
 ## For players
 
@@ -49,8 +49,8 @@ Pins are stored in `config/cryptpacket/trust.json`.
 
 ## For server owners
 
-1. Put the plugin jar in `plugins` and start the server.
-2. The log shows the key fingerprint. `/cryptpacket info` (permission `cryptpacket.admin`) prints it again. Publish it so players can compare.
+1. Put the plugin jar in `plugins` and start the server. (On a Fabric server, put the mod jar and Fabric API in `mods`.)
+2. The log shows the key fingerprint. `/cryptpacket info` (permission `cryptpacket.admin`) prints it again; a Fabric server has no command, so read the log. Publish it so players can compare.
 3. Optionally edit the config and restart:
 
 ```yaml
@@ -67,7 +67,7 @@ require-encryption: false
 show-in-server-list: true
 ```
 
-(Velocity uses `plugins/cryptpacket/config.toml` with the same three keys.)
+(Velocity uses `plugins/cryptpacket/config.toml` and a Fabric server `config/cryptpacket/server.toml`, with the same three keys.)
 
 `show-in-server-list` adds the server's key fingerprint to the answer to every server list ping, so anyone who pings the server can see that it runs CryptPacket and recognise the same server under another address. The key can already be read by starting a login, but a ping makes it easy to scan for. Set it to `false` to keep the server out of it; players then see ordinary green bars.
 
@@ -82,6 +82,7 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 | Velocity | `plugins/cryptpacket/config.toml` | `plugins/cryptpacket/keys/` |
 | Paper, Spigot, Bukkit, Folia | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
 | BungeeCord | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
+| Fabric server | `config/cryptpacket/server.toml` | `config/cryptpacket/keys/` |
 
 **Suites**:
 
@@ -108,7 +109,7 @@ New key files are readable only by their owner (mode `rw-------`; on Windows the
 
 ---
 
-The rest of this file is reference material: [Building](#building-from-source) · [Velocity](#velocity) · [Paper, Spigot, Bukkit, Folia](#paper-spigot-bukkit-folia) · [BungeeCord](#bungeecord) · [Fabric client](#fabric-client) · [Performance](#performance) · [Testing](#testing) · [License](#license)
+The rest of this file is reference material: [Building](#building-from-source) · [Velocity](#velocity) · [Paper, Spigot, Bukkit, Folia](#paper-spigot-bukkit-folia) · [BungeeCord](#bungeecord) · [Fabric server](#fabric-server) · [Fabric client](#fabric-client) · [Performance](#performance) · [Testing](#testing) · [License](#license)
 
 ## Building from source
 
@@ -155,9 +156,17 @@ The jar needs Java 21 or newer. It is built against the Spigot 1.21 API and decl
 
 The plugin uses the BungeeCord API `ProxyServer.Unsafe#setFrontendChannelInitializer` to put the same login handler in front of every client connection, so it needs a BungeeCord build that has this API (compiled against `1.21-R0.4`). On a build without it, the plugin logs an error and logins continue unencrypted, or are refused when `require-encryption` is `true`. Java 21 or newer is required.
 
+## Fabric server
+
+The jar is the same as the client's. On a dedicated server the mod puts the same Netty handler in front of every connection as the Paper plugin does (see above); it changes no Minecraft class, and finds the server's list of listening channels by its type. It needs Fabric API. A single-player world or a LAN game does not use it.
+
+- `config/cryptpacket/server.toml` is written on the first start, and the keys are kept in `config/cryptpacket/keys/`. The fingerprints are in the log; there is no `/cryptpacket info`.
+- If the config cannot be read, or the connections cannot be hooked, and encryption is, or may be, required, the server stops rather than let players in unencrypted. Otherwise an error is logged and logins continue unencrypted.
+- The warning about proxies under [Paper](#paper-spigot-bukkit-folia) applies too: do not install it on a backend that only a proxy connects to.
+
 ## Fabric client
 
-Client-side only. Pick the jar that matches the client's Minecraft version (see [What you need](#what-you-need)). Everyday use is described in [For players](#for-players); the details are below.
+Everything below is about the client. Pick the jar that matches the client's Minecraft version (see [What you need](#what-you-need)). Everyday use is described in [For players](#for-players); the details are below.
 
 ### Pins and key changes
 
@@ -247,4 +256,4 @@ Which versions were tested, what has not been verified and how to run the tests:
 
 ## License
 
-Copyright (C) 2026 siiart. GPL-3.0-only; see `LICENSE`. Every jar bundles parts of Bouncy Castle (MIT), and the Velocity jar also NightConfig (LGPL-3.0); see `THIRD-PARTY-NOTICES.md`.
+Copyright (C) 2026 siiart. GPL-3.0-only; see `LICENSE`. Every jar bundles parts of Bouncy Castle (MIT), and the Velocity jar and the Fabric jars also NightConfig (LGPL-3.0); see `THIRD-PARTY-NOTICES.md`.

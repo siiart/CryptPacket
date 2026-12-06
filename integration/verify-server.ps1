@@ -1,10 +1,12 @@
-# Runs the Bukkit (Paper) or BungeeCord plugin against a real server in Docker, with the headless test client.
+# Runs the Bukkit (Paper), BungeeCord or Fabric server side against a real server in Docker, with the headless test client.
 # Requires Docker Desktop.
 #   -Target paper    Paper (or another Bukkit server, see -ServerType) with the Bukkit plugin on port 25568
 #   -Target bungee   BungeeCord with the BungeeCord plugin on port 25569, forwarding to a vanilla backend
+#   -Target fabric   A Fabric dedicated server with the Fabric mod on port 25568 (-McVersion 1.21.8 or 26.3, with
+#                    -Protocol of that version); the Fabric API jar comes from the Gradle cache of a client build
 # Both servers run in offline mode: the session server is not involved.
 param(
-    [ValidateSet("paper", "bungee")][string]$Target = "paper",
+    [ValidateSet("paper", "bungee", "fabric")][string]$Target = "paper",
     [string]$McVersion = "1.21.8",
     # Server software for -Target paper: PAPER, SPIGOT, FOLIA, PURPUR, ... (an itzg/minecraft-server TYPE).
     [string]$ServerType = "PAPER",
@@ -21,7 +23,10 @@ param(
     [switch]$Reload,
     # -Target bungee only: BungeeCord in online mode. Its session server host name is built in, so the fake session
     # server answers to that name inside the Docker network with a generated certificate that BungeeCord's JVM trusts.
-    [switch]$Online
+    [switch]$Online,
+    # Instead of the normal checks (-Target fabric only): configurations the mod cannot load, and a server whose
+    # connections cannot be hooked; the server must stop when encryption is, or may be, required.
+    [switch]$FailClosed
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,9 +34,9 @@ $root = Split-Path $PSScriptRoot -Parent
 $compose = Join-Path $PSScriptRoot "docker\compose.yml"
 $client = Join-Path $PSScriptRoot "client\build\install\client\bin\client.bat"
 $work = Join-Path $root ".tmp\verify-$Target"
-$port = if ($Target -eq "paper") { 25568 } else { 25569 }
+$port = if ($Target -eq "bungee") { 25569 } else { 25568 }
 $service = $Target
-$profile = if ($Target -eq "paper") { "paper" } else { "bungee" }
+$profile = $Target
 $failed = 0
 
 $onlineValue = if ($Online) { "true" } else { "false" }
@@ -71,7 +76,7 @@ function Write-Utf8([string]$path, [string]$text) {
 # Native stderr captured with 2>&1 must not become a terminating error (Windows PowerShell 5.1).
 function Get-Logs([string]$name) {
     $ErrorActionPreference = "Continue"
-    docker compose -f $compose --profile paper --profile bungee --profile backend logs $name 2>&1 | Out-String
+    docker compose -f $compose --profile paper --profile bungee --profile backend --profile fabric logs $name 2>&1 | Out-String
 }
 
 function Wait-Log([string]$name, [string]$pattern) {
@@ -82,16 +87,51 @@ function Wait-Log([string]$name, [string]$pattern) {
     throw "$name did not start"
 }
 
-function Start-Server([bool]$require, [string]$configText) {
+# The few settings the checks change, as the TOML file of the Fabric mod (the plugins take them as YAML).
+function ConvertTo-Toml([string]$yaml) {
+    $ids = @()
+    $rest = @()
+    foreach ($line in ($yaml -split "`n")) {
+        if ($line -match '^\s+- (.+)$') { $ids += '"' + $Matches[1].Trim() + '"' }
+        elseif ($line -match '^([a-z-]+): (.+)$') { $rest += "$($Matches[1]) = $($Matches[2])" }
+    }
+    (@("suites = [" + ($ids -join ", ") + "]") + $rest) -join "`n"
+}
+
+# "started" once the server says it is done, "stopped" once it has failed to start (its container has exited).
+function Wait-Outcome([string]$name) {
+    for ($i = 0; $i -lt 120; $i++) {
+        $ErrorActionPreference = "Continue"
+        if ((Get-Logs $name) -match "Done \(") { return "started" }
+        $state = docker compose -f $compose --profile paper --profile bungee --profile backend --profile fabric ps -a --format "{{.State}}" $name 2>&1 | Out-String
+        if ($state -match "exited|dead") { return "stopped" }
+        Start-Sleep -Seconds 3
+    }
+    "timeout"
+}
+
+function Start-Server([bool]$require, [string]$configText, [switch]$NoWait) {
     $value = if ($require) { "true" } else { "false" }
     if (-not $configText) {
         $configText = "suites:`n  - noise-nxhfs-25519+mlkem768-chachapoly-sha256`n  - noise-nx-25519-chachapoly-sha256`n  - noise-nx-25519-aesgcm-sha256`nrequire-encryption: $value`n"
     }
-    Write-Utf8 (Join-Path $work "plugins\CryptPacket\config.yml") $configText
+    if ($Target -eq "fabric") {
+        # -FailClosed passes TOML text directly (it must be able to be invalid TOML).
+        $toml = if ($configText -match '^suites:|^require-encryption:') { ConvertTo-Toml $configText } else { $configText }
+        Write-Utf8 (Join-Path $work "config\cryptpacket\server.toml") $toml
+    }
+    else {
+        Write-Utf8 (Join-Path $work "plugins\CryptPacket\config.yml") $configText
+    }
     $ErrorActionPreference = "Continue"
-    docker compose -f $compose --profile paper --profile bungee --profile backend down -v 2>&1 | Out-Null
+    docker compose -f $compose --profile paper --profile bungee --profile backend --profile fabric down -v 2>&1 | Out-Null
     if ($Online) { docker compose -f $compose up -d session 2>&1 | Out-Null }
-    if ($Target -eq "paper") {
+    if ($Target -eq "fabric") {
+        $env:FABRIC_VERSION = $McVersion
+        docker compose -f $compose --profile fabric up -d fabric 2>&1 | Out-Null
+        if (-not $NoWait) { Wait-Log "fabric" "Done \(" }
+    }
+    elseif ($Target -eq "paper") {
         $env:PAPER_VERSION = $McVersion
         $env:PAPER_TYPE = $ServerType
         docker compose -f $compose --profile paper up -d paper 2>&1 | Out-Null
@@ -152,14 +192,31 @@ function Assert-That([string]$name, [bool]$condition) {
 
 Push-Location $root
 try {
-    gradle :bukkit:jar :bungee:jar :integration:client:installDist --console=plain -q
+    $fabricModule = if ($McVersion -like "1.21*") { "mc-1.21" } else { "mc-26" }
+    $fabricTask = if ($fabricModule -eq "mc-1.21") { "remapJar" } else { "jar" }
+    [string[]]$buildTasks = if ($Target -eq "fabric") { @(":fabric:${fabricModule}:$fabricTask") } else { @(":bukkit:jar", ":bungee:jar") }
+    gradle @buildTasks :integration:client:installDist --console=plain -q
     if ($LASTEXITCODE -ne 0) { throw "build failed" }
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force (Join-Path $work "plugins") | Out-Null
-    $jar = if ($Target -eq "paper") { "bukkit\build\libs\cryptpacket-bukkit-0.1.0.jar" } else { "bungee\build\libs\cryptpacket-bungee-0.1.0.jar" }
-    Copy-Item (Join-Path $root $jar) (Join-Path $work "plugins")
-    $key = if ($Target -eq "paper") { "PAPER_PLUGINS_DIR" } else { "BUNGEE_PLUGINS_DIR" }
-    Set-Item "env:$key" (Join-Path $work "plugins")
+    if ($Target -eq "fabric") {
+        $mods = Join-Path $work "mods"
+        New-Item -ItemType Directory -Force $mods | Out-Null
+        Copy-Item (Get-ChildItem (Join-Path $root "fabric\$fabricModule\build\libs") -Filter "cryptpacket-fabric-*.jar" |
+            Where-Object { $_.Name -notmatch "sources|dev" } | Select-Object -First 1).FullName $mods
+        $api = Get-ChildItem (Join-Path $HOME ".gradle\caches\modules-2\files-2.1\net.fabricmc.fabric-api\fabric-api") -Recurse -Filter "fabric-api-*+$McVersion.jar" |
+            Select-Object -First 1
+        if (-not $api) { throw "no Fabric API jar for $McVersion in the Gradle cache; run a client build of that version first" }
+        Copy-Item $api.FullName $mods
+        $env:FABRIC_MODS_DIR = $mods
+        $env:FABRIC_CONFIG_DIR = Join-Path $work "config"
+    }
+    else {
+        $jar = if ($Target -eq "paper") { "bukkit\build\libs\cryptpacket-bukkit-0.1.0.jar" } else { "bungee\build\libs\cryptpacket-bungee-0.1.0.jar" }
+        Copy-Item (Join-Path $root $jar) (Join-Path $work "plugins")
+        $key = if ($Target -eq "paper") { "PAPER_PLUGINS_DIR" } else { "BUNGEE_PLUGINS_DIR" }
+        Set-Item "env:$key" (Join-Path $work "plugins")
+    }
     if ($Target -eq "bungee") {
         Write-Utf8 (Join-Path $work "bungee-config\config.yml") $bungeeYml
         $env:BUNGEE_CONFIG_DIR = Join-Path $work "bungee-config"
@@ -211,7 +268,41 @@ try {
         Assert-That "no plugin errors or stack traces in the log" (-not $bad)
         $bad | Select-Object -First 10 | ForEach-Object { Write-Host "  $_" }
     }
+    elseif ($FailClosed) {
+        if ($Target -ne "fabric") { throw "-FailClosed needs -Target fabric" }
+        # name, TOML text, whether the server must stop
+        $cases = @(
+            @("bad suite id, required", "suites = [`"Bad Id`"]`nrequire-encryption = true`n", $true),
+            @("not a boolean", "require-encryption = `"true`"`n", $true),
+            @("syntax error", "require-encryption = true`nsuites = [`n", $true),
+            @("bad suite id, optional", "suites = [`"Bad Id`"]`nrequire-encryption = false`n", $false)
+        )
+        foreach ($case in $cases) {
+            $name, $text, $stops = $case
+            Start-Server $true $text -NoWait
+            $outcome = Wait-Outcome "fabric"
+            if ($stops) {
+                Assert-That "${name}: the server stops" ($outcome -eq "stopped" -and (Get-Logs "fabric") -match "so the server stops")
+            }
+            else {
+                Assert-That "${name}: the server starts and the log says the mod is disabled" `
+                    ($outcome -eq "started" -and (Get-Logs "fabric") -match "CryptPacket is disabled")
+                $r = Invoke-Client "vanilla"
+                Assert-That "${name}: logins continue" ($r.Code -eq 0 -and $r.Output -match "LOGIN_SUCCESS")
+            }
+        }
+        $env:FABRIC_JVM_OPTS = "-Dcryptpacket.simulateHookFailure=true"
+        Start-Server $true $null -NoWait
+        Assert-That "hook failure, required: the server stops" ((Wait-Outcome "fabric") -eq "stopped" -and (Get-Logs "fabric") -match "Cannot hook")
+        Start-Server $false $null -NoWait
+        Assert-That "hook failure, optional: the server starts" ((Wait-Outcome "fabric") -eq "started" -and (Get-Logs "fabric") -match "Cannot hook")
+        $r = Invoke-Client "cryptpacket"
+        Assert-That "hook failure, optional: a cryptpacket client falls back to vanilla and joins" `
+            ($r.Code -eq 0 -and $r.Output -match "LOGIN_SUCCESS" -and $r.Output -match "record_layer=false")
+        Assert-That "hook failure, optional: the server list ping still works" ((Get-Status) -match '"version"')
+    }
     elseif ($BrokenConfig) {
+        if ($Target -eq "fabric") { throw "-BrokenConfig does not apply to -Target fabric; use -FailClosed" }
         # name, config text, whether logins must be refused
         $cases = @(
             @("bad suite id, required", "suites:`n  - Bad Id`nrequire-encryption: true`n", $true),
@@ -237,6 +328,7 @@ try {
         }
     }
     elseif ($HookFailure) {
+        if ($Target -eq "fabric") { throw "-HookFailure does not apply to -Target fabric; use -FailClosed" }
         $env:PAPER_JVM_OPTS = "-Dcryptpacket.simulateHookFailure=true"
         $env:BUNGEE_JVM_OPTS = "-Dcryptpacket.simulateHookFailure=true"
 
@@ -312,7 +404,7 @@ try {
 }
 finally {
     $ErrorActionPreference = "Continue"
-    docker compose -f $compose --profile paper --profile bungee --profile backend down -v 2>&1 | Out-Null
+    docker compose -f $compose --profile paper --profile bungee --profile backend --profile fabric down -v 2>&1 | Out-Null
     Pop-Location
 }
 
