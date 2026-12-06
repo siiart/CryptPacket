@@ -19,11 +19,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientLoginConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientLoginNetworking;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl;
 import net.minecraft.client.multiplayer.ClientHandshakePacketListenerImpl;
 import net.minecraft.client.multiplayer.ServerData;
@@ -33,7 +28,11 @@ import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public final class CryptPacketClient implements ClientModInitializer {
+/**
+ * The client side of the login, shared by every mod loader: a loader only calls the methods below at the right
+ * moments (see {@code CryptPacketFabricClient}).
+ */
+public final class CryptPacketClient {
 
     private static final Logger LOG = LoggerFactory.getLogger("cryptpacket");
     private static final Map<ClientHandshakePacketListenerImpl, ClientLoginFlow> FLOWS =
@@ -44,46 +43,30 @@ public final class CryptPacketClient implements ClientModInitializer {
         return runtime;
     }
 
-    @Override
-    public void onInitializeClient() {
-        String override = System.getProperty("cryptpacket.configDir");
-        Path configDirectory = override != null ? Path.of(override) : FabricLoader.getInstance().getConfigDir();
+    private CryptPacketClient() {
+    }
+
+    /** Opens the client state under the loader's config directory; called once at startup. */
+    public static void open(Path configDirectory) {
         runtime = ClientRuntime.open(configDirectory);
         runtime.blockedReason().ifPresent(reason -> LOG.error("event=blocked reason={}", reason));
+    }
 
-        ClientLoginConnectionEvents.INIT.register((handler, client) -> {
-            Channel channel = channelOf(((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection());
-            ConnectionSwitch.decide(channel, runtime.config().enabled());
-            runtime.transfers().begin(channel);
-            runtime.plaintext().begin(serverId(handler), channel);
-            runtime.approvals().begin();
-            if (!ConnectionSwitch.isOff(channel)) {
-                FLOWS.put(handler, runtime.newFlow(serverId(handler)));
-            }
-        });
-        ClientLoginNetworking.registerGlobalReceiver(McCompat.HELLO,
-                (client, handler, buf, listeners) -> onHello(handler, buf));
-        ClientLoginNetworking.registerGlobalReceiver(McCompat.HANDSHAKE,
-                (client, handler, buf, listeners) -> onHandshake(handler, buf));
-        ClientConfigurationConnectionEvents.INIT.register((handler, client) -> refuseAtConfiguration(handler));
-        ApprovalScreens.register(runtime);
-        ConfigButton.register();
+    /** A login begins: called when the handshake listener of a connection is created. */
+    public static void loginInit(ClientHandshakePacketListenerImpl handler) {
+        Channel channel = channelOf(((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection());
+        ConnectionSwitch.decide(channel, runtime.config().enabled());
+        runtime.transfers().begin(channel);
+        runtime.plaintext().begin(serverId(handler), channel);
+        runtime.approvals().begin();
+        if (!ConnectionSwitch.isOff(channel)) {
+            FLOWS.put(handler, runtime.newFlow(serverId(handler)));
+        }
+    }
 
-        if (Boolean.getBoolean("cryptpacket.pingTest")) {
-            installHarness("PingTest");
-        }
-        if (System.getProperty("cryptpacket.autoconnect") != null) {
-            installHarness("AutoConnect");
-        }
-        if (Boolean.getBoolean("cryptpacket.uiTest")) {
-            installHarness("UiTest");
-        }
-        if (Boolean.getBoolean("cryptpacket.allowOnce")) {
-            installHarness("PlaintextTest");
-        }
-        if (Boolean.getBoolean("cryptpacket.approvalTest")) {
-            installHarness("ApprovalTest");
-        }
+    /** The connection reached the configuration phase: called when its listener is created. */
+    public static void configurationInit(ClientConfigurationPacketListenerImpl handler) {
+        refuseAtConfiguration(handler);
     }
 
     /** Called before the vanilla encryption response; true means the connection was refused. */
@@ -149,7 +132,8 @@ public final class CryptPacketClient implements ClientModInitializer {
         return refusal.isPresent();
     }
 
-    private static CompletableFuture<FriendlyByteBuf> onHello(ClientHandshakePacketListenerImpl handler,
+    /** Answers the {@code cryptpacket:hello} login query; a null buffer means nothing to answer. */
+    public static CompletableFuture<FriendlyByteBuf> onHello(ClientHandshakePacketListenerImpl handler,
             FriendlyByteBuf buf) {
         Connection connection = ((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection();
         ClientLoginFlow flow = FLOWS.get(handler);
@@ -179,7 +163,8 @@ public final class CryptPacketClient implements ClientModInitializer {
         }
     }
 
-    private static CompletableFuture<FriendlyByteBuf> onHandshake(ClientHandshakePacketListenerImpl handler,
+    /** Answers the {@code cryptpacket:handshake} login query. */
+    public static CompletableFuture<FriendlyByteBuf> onHandshake(ClientHandshakePacketListenerImpl handler,
             FriendlyByteBuf buf) {
         Connection connection = ((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection();
         ClientLoginFlow flow = FLOWS.get(handler);
@@ -268,13 +253,5 @@ public final class CryptPacketClient implements ClientModInitializer {
 
     private static FriendlyByteBuf wrap(byte[] payload) {
         return new FriendlyByteBuf(Unpooled.wrappedBuffer(payload));
-    }
-
-    private static void installHarness(String name) {
-        try {
-            Class.forName("io.github.siiart.cryptpacket.fabric.harness." + name).getMethod("install").invoke(null);
-        } catch (ReflectiveOperationException e) {
-            LOG.warn("test harness unavailable", e);
-        }
     }
 }

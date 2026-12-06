@@ -2,8 +2,6 @@ package io.github.siiart.cryptpacket.fabric;
 
 import io.github.siiart.cryptpacket.fabric.common.ClientRuntime;
 import io.github.siiart.cryptpacket.fabric.common.PendingApproval;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -61,42 +59,45 @@ final class ApprovalScreens {
         refusedId = serverId;
     }
 
-    static void register(ClientRuntime runtime) {
-        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
-            // Reaching any of these means a permitted connection never started; the permission must not linger.
-            if (screen instanceof DisconnectedScreen || screen instanceof JoinMultiplayerScreen
-                    || screen instanceof TitleScreen) {
-                runtime.plaintext().revoke();
-                runtime.transfers().forget();
-            }
-            if (!(screen instanceof DisconnectedScreen)) {
-                cancelCountdown(screen);
-                return;
-            }
-            // A server that stopped encrypting is the newer refusal; both buttons share one place.
-            if (PlaintextScreens.attach(client, screen, runtime)) {
-                current = null;
-                return;
-            }
-            // Initializing the same screen again (resize, returning from the dialog) keeps its button.
-            if (current != null && current.screen == screen) {
-                if (!McCompat.widgets(screen).contains(current.button)) {
-                    McCompat.widgets(screen).add(current.button);
-                }
-                return;
-            }
+    /** A screen was initialized (opened, resized or returned to). */
+    static void screenInit(Minecraft client, Screen screen, ClientRuntime runtime) {
+        // Reaching any of these means a permitted connection never started; the permission must not linger.
+        if (screen instanceof DisconnectedScreen || screen instanceof JoinMultiplayerScreen
+                || screen instanceof TitleScreen) {
+            runtime.plaintext().revoke();
+            runtime.transfers().forget();
+        }
+        if (!(screen instanceof DisconnectedScreen)) {
+            cancelCountdown(screen);
+            return;
+        }
+        // A server that stopped encrypting is the newer refusal; both buttons share one place.
+        if (PlaintextScreens.attach(client, screen, runtime)) {
             current = null;
-            runtime.approvals().take().ifPresent(request -> current = add(client, screen, runtime, request));
-        });
-        // Resizing the window does not rebuild this screen, and per-screen events are reset on every init.
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            PlaintextScreens.reposition();
-            Offer offer = current;
-            if (offer != null) {
-                place(offer.button, offer.screen);
-                countDown(client, offer);
+            return;
+        }
+        // Initializing the same screen again (resize, returning from the dialog) keeps its button.
+        if (current != null && current.screen == screen) {
+            if (!McCompat.widgets(screen).contains(current.button)) {
+                McCompat.widgets(screen).add(current.button);
             }
-        });
+            return;
+        }
+        current = null;
+        runtime.approvals().take().ifPresent(request -> current = add(client, screen, runtime, request));
+    }
+
+    /**
+     * The end of a client tick. Resizing the window does not rebuild this screen, and per-screen events are reset on
+     * every init.
+     */
+    static void endTick(Minecraft client) {
+        PlaintextScreens.reposition();
+        Offer offer = current;
+        if (offer != null) {
+            place(offer.button, offer.screen);
+            countDown(client, offer);
+        }
     }
 
     private static Offer add(Minecraft client, Screen screen, ClientRuntime runtime,

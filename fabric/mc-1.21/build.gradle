@@ -34,7 +34,8 @@ def noMods = providers.gradleProperty('noMods').map { it.toBoolean() }.getOrElse
 def quickPlay = providers.gradleProperty('quickPlay').getOrNull()
 
 sourceSets.main.java.srcDir('../shared-src/java')
-sourceSets.main.resources.srcDir('../shared-src/resources')
+sourceSets.main.java.srcDir('../../mod-shared/java')
+sourceSets.main.resources.srcDir('../../mod-shared/resources')
 
 // Mod Menu is only compiled against: the mod offers its settings there when a player has it installed.
 repositories {

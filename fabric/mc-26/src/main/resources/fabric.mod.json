@@ -15,7 +15,7 @@
 	"environment": "*",
 	"entrypoints": {
 		"server": ["io.github.siiart.cryptpacket.fabric.server.CryptPacketDedicatedServer"],
-		"client": ["io.github.siiart.cryptpacket.fabric.CryptPacketClient"],
+		"client": ["io.github.siiart.cryptpacket.fabric.CryptPacketFabricClient"],
 		"modmenu": ["io.github.siiart.cryptpacket.fabric.ModMenuIntegration"]
 	},
 	"mixins": [
