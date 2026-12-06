@@ -47,7 +47,7 @@ services:
   # A Paper server with the CryptPacket Bukkit plugin, reachable on 25568. PAPER_PLUGINS_DIR holds the plugin jar
   # and CryptPacket/config.yml (the verification script assembles it).
   paper:
-    image: itzg/minecraft-server:java25
+    image: itzg/minecraft-server:${PAPER_IMAGE:-java25}
     profiles: ["paper"]
     depends_on:
       - session

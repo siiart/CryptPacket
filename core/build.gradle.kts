@@ -36,7 +36,12 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-tasks.withType<JavaCompile> {
+// Java 17 is the oldest runtime supported, so that the Bukkit plugin loads on servers before 1.20.5 (they run on 17).
+tasks.compileJava {
+    options.release = 17
+}
+
+tasks.compileTestJava {
     options.release = 21
 }
 

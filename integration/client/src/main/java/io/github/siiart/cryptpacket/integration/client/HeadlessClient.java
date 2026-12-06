@@ -128,8 +128,18 @@ public final class HeadlessClient {
 
         body.reset();
         writeString(data, username);
-        if (protocol >= 759) { // 1.18.2 and older send the name alone
-            UUID uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + username).getBytes(StandardCharsets.UTF_8));
+        // The name alone up to 1.18.2 (758); 1.19 (759) adds a flag for signature data, 1.19.1 and 1.19.2 (760) a
+        // flag for the UUID after it, 1.19.3 to 1.20.1 (761 to 763) a flag before the UUID, and 1.20.2 (764) on the UUID.
+        UUID uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + username).getBytes(StandardCharsets.UTF_8));
+        if (protocol == 759) {
+            data.writeBoolean(false);
+        } else if (protocol == 760) {
+            data.writeBoolean(false);
+            data.writeBoolean(false);
+        } else if (protocol >= 761) {
+            if (protocol < 764) {
+                data.writeBoolean(true);
+            }
             data.writeLong(uuid.getMostSignificantBits());
             data.writeLong(uuid.getLeastSignificantBits());
         }
