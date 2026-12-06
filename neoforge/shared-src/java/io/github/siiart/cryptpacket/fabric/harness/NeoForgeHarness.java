@@ -59,6 +59,18 @@ public final class NeoForgeHarness {
         }
     }
 
+    // The debug screen (F3): 26.1 and later keep it in the debug entry list of the game, before that it is an option.
+    private static void toggleDebugScreen(Minecraft client) throws ReflectiveOperationException {
+        try {
+            Object entries = Minecraft.class.getField("debugEntries").get(client);
+            entries.getClass().getMethod("toggleDebugOverlay").invoke(entries);
+        } catch (NoSuchFieldException older) {
+            Object options = Minecraft.class.getField("options").get(client);
+            options.getClass().getField("renderDebug").setBoolean(options, true);
+        }
+        LOG.info("CRYPTPACKET_RESULT f3 toggled");
+    }
+
     // Shows NeoForge's Mods screen with CryptPacket selected, to look at the icon of mods.toml. The screen is a
     // different class from NeoForge 26.3 on, so everything is reached by reflection.
     private static void modList(Minecraft client) {
@@ -135,7 +147,21 @@ public final class NeoForgeHarness {
             joinedAt = ticks;
             LOG.info("CRYPTPACKET_RESULT play_joined");
         }
-        if (joinedAt >= 0 && ticks - joinedAt > 100) {
+        if (joinedAt >= 0 && Boolean.getBoolean("cryptpacket.debugScreen")) {
+            // F3 on, a screenshot of the world with it, then leave as usual.
+            try {
+                if (ticks - joinedAt == 40) {
+                    toggleDebugScreen(client);
+                } else if (ticks - joinedAt == 100) {
+                    HarnessCompat.screenshot(client, "f3.png");
+                    LOG.info("CRYPTPACKET_RESULT f3 screenshot taken");
+                }
+            } catch (ReflectiveOperationException e) {
+                LOG.error("CRYPTPACKET_RESULT f3 failed", e);
+                client.stop();
+            }
+        }
+        if (joinedAt >= 0 && ticks - joinedAt > (Boolean.getBoolean("cryptpacket.debugScreen") ? 140 : 100)) {
             LOG.info("CRYPTPACKET_RESULT stopping");
             joinedAt = Integer.MAX_VALUE / 2;
             client.stop();

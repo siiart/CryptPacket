@@ -34,7 +34,8 @@ public final class CryptPacketNeoForge {
 
         if (System.getProperty("cryptpacket.autoconnect") != null || Boolean.getBoolean("cryptpacket.uiTest")
                 || Boolean.getBoolean("cryptpacket.approvalTest") || Boolean.getBoolean("cryptpacket.pingTest")
-                || Boolean.getBoolean("cryptpacket.modList")) {
+                || Boolean.getBoolean("cryptpacket.modList")
+                || Boolean.getBoolean("cryptpacket.debugScreen")) {
             installHarness();
         }
     }
