@@ -26,24 +26,31 @@ Players without the mod can still join, unless the server turns on `require-encr
 
 ## What you need
 
-| Where | File | Loader |
-| --- | --- | --- |
-| Player's game, Fabric server | `cryptpacket-fabric-<version>+1.21.jar` (Minecraft 1.21 - 1.21.11, Java 21+) | Fabric |
-| Player's game, Fabric server | `cryptpacket-fabric-<version>+26.jar` (Minecraft 26.1 - 26.3, Java 25+) | Fabric |
-| Player's game, NeoForge server | `cryptpacket-neoforge-<version>+1.21.jar` (Minecraft 1.21 - 1.21.11, Java 21+) | NeoForge |
-| Player's game, NeoForge server | `cryptpacket-neoforge-<version>+26.jar` (Minecraft 26.1 - 26.3, Java 25+) | NeoForge |
-| Paper, Spigot, Bukkit, Folia | `cryptpacket-bukkit-<version>.jar` | Paper / Spigot / Folia |
-| Velocity proxy | `cryptpacket-velocity-<version>.jar` | Velocity |
-| BungeeCord proxy | `cryptpacket-bungee-<version>.jar` | BungeeCord |
+**Mods**: the same jar works on the client and on a dedicated server.
 
-The mod needs Fabric Loader 0.20.1 or newer and Fabric API. The same jar serves on a dedicated Fabric server. The NeoForge jars need NeoForge 21.0 - 21.11 (the `+1.21` jar) or 26.1 - 26.3 (the `+26` jar) and no other mod; it too serves on a dedicated server. Server plugins need Java 21 or newer. Install the plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
+| Loader | Minecraft | Java | File | Also needs |
+| --- | --- | --- | --- | --- |
+| Fabric | 1.21 - 1.21.11 | 21+ | `cryptpacket-fabric-<version>+1.21.jar` | Fabric Loader 0.20.1+, Fabric API |
+| Fabric | 26.1 - 26.3 | 25+ | `cryptpacket-fabric-<version>+26.jar` | Fabric Loader 0.20.1+, Fabric API |
+| NeoForge | 1.21 - 1.21.11 | 21+ | `cryptpacket-neoforge-<version>+1.21.jar` | NeoForge 21.0 - 21.11 |
+| NeoForge | 26.1 - 26.3 | 25+ | `cryptpacket-neoforge-<version>+26.jar` | NeoForge 26.1 - 26.3 |
+
+**Server plugins** (Java 21+):
+
+| Server | File |
+| --- | --- |
+| Bukkit servers (Paper, Spigot, Folia) | `cryptpacket-bukkit-<version>.jar` |
+| Velocity | `cryptpacket-velocity-<version>.jar` |
+| BungeeCord | `cryptpacket-bungee-<version>.jar` |
+
+Install a plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
 
 ## For players
 
-1. Put the jar that matches your Minecraft version in `mods/`.
+1. Put the mod jar for your loader and Minecraft version in `mods/`.
 2. Join a server that runs CryptPacket. Its key fingerprint is pinned the first time, and the F3 screen shows `CryptPacket: encrypted (<suite>)`.
 3. If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced. If a pinned server stops encrypting, the connection is refused too; "Join without encryption..." on that screen lets you in behind a warning, and after that you are not asked again until the server encrypts again.
-4. Optionally, open the settings with the "CryptPacket" button on the server list (or from Mod Menu, if you have it): turn encryption off, or choose which key exchanges to accept (X25519+ML-KEM-768, which servers use as standard, X25519, X25519+ML-KEM-1024). The server decides the cipher used and the priority order. A server that offers only suites you turned off is refused.
+4. Optionally, open the settings with the "CryptPacket" button on the server list (or from Mod Menu on Fabric, or the Config button of the Mods screen on NeoForge): turn encryption off, or choose which key exchanges to accept (X25519+ML-KEM-768, which servers use as standard, X25519, X25519+ML-KEM-1024). The server decides the cipher used and the priority order. A server that offers only suites you turned off is refused.
 
 In the server list, a server that supports CryptPacket has blue ping bars. Hover over them: the line below the ping time says "CryptPacket (verified)" if the server named a key you have saved for that address, and "CryptPacket (unverified)" otherwise. Neither is a guarantee, because anyone can copy a fingerprint into a ping; the key is checked when you join.
 
@@ -51,7 +58,7 @@ Pins are stored in `config/cryptpacket/trust.json`.
 
 ## For server owners
 
-1. Put the plugin jar in `plugins` and start the server. (On a Fabric server, put the mod jar and Fabric API in `mods`; on a NeoForge server, the mod jar alone.)
+1. Put the jar in `plugins` (a plugin) or in `mods` (a Fabric or NeoForge server; Fabric also needs Fabric API), and start the server.
 2. The log shows the key fingerprint. `/cryptpacket info` (permission `cryptpacket.admin`) prints it again; a Fabric or NeoForge server has no command, so read the log. Publish it so players can compare.
 3. Optionally edit the config and restart:
 
@@ -82,10 +89,9 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 | Server side | Config | Keys |
 | --- | --- | --- |
 | Velocity | `plugins/cryptpacket/config.toml` | `plugins/cryptpacket/keys/` |
-| Paper, Spigot, Bukkit, Folia | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
+| Bukkit servers (Paper, Spigot, Folia) | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
 | BungeeCord | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
-| Fabric server | `config/cryptpacket/server.toml` | `config/cryptpacket/keys/` |
-| NeoForge server | `config/cryptpacket/server.toml` | `config/cryptpacket/keys/` |
+| Fabric / NeoForge server | `config/cryptpacket/server.toml` | `config/cryptpacket/keys/` |
 
 **Suites**:
 
@@ -121,7 +127,7 @@ Copyright (C) 2026 siiart. GPL-3.0-only.
 
 ---
 
-## 日本語
+# 日本語
 
 Minecraft Java版のクライアントとサーバーの間の通信を、認証付き暗号で保護します。
 
@@ -130,7 +136,7 @@ RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化よ
 
 サーバーが `require-encryption` を有効にしていなければ、mod を入れていないプレイヤーも参加できます。
 
-### 仕組み
+## 仕組み
 
 - ハンドシェイクは、X25519 と SHA-256 を使う [Noise NX](https://noiseprotocol.org/) です。通信は ChaCha20-Poly1305 または AES-256-GCM で暗号化します。
 - ハイブリッド方式では、X25519 と ML-KEM のどちらか一方が破られなければ、いま記録された通信は秘密のまま保たれます。
@@ -141,34 +147,41 @@ RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化よ
 - Paper、Spigot、BungeeCord にはログイン段階の API がないため、プラグインが各接続の手前に小さな Netty ハンドラーを入れます。この仕込みに失敗した場合は暗号化なしでログインが続き、`require-encryption` が有効なら拒否します。
 - サーバー側のプラグインが起動できないとき（設定の誤り、鍵ファイルの破損など）は、すべてのログインを拒否します。設定ファイルを解析できて、`require-encryption` が `false` か未指定の場合に限り、暗号化なしでログインが続きます。Fabric サーバーと NeoForge サーバーでは、同じ場合にログインを拒否する代わりにサーバーが停止します。
 
-### 必要なもの
+## 必要なもの
 
-| 導入先 | ファイル | ローダー |
-| --- | --- | --- |
-| プレイヤーのゲーム、Fabric サーバー | `cryptpacket-fabric-<version>+1.21.jar`（Minecraft 1.21〜1.21.11、Java 21 以上） | Fabric |
-| プレイヤーのゲーム、Fabric サーバー | `cryptpacket-fabric-<version>+26.jar`（Minecraft 26.1〜26.3、Java 25 以上） | Fabric |
-| プレイヤーのゲーム、NeoForge サーバー | `cryptpacket-neoforge-<version>+1.21.jar`（Minecraft 1.21〜1.21.11、Java 21 以上） | NeoForge |
-| プレイヤーのゲーム、NeoForge サーバー | `cryptpacket-neoforge-<version>+26.jar`（Minecraft 26.1〜26.3、Java 25 以上） | NeoForge |
-| Paper、Spigot、Bukkit、Folia | `cryptpacket-bukkit-<version>.jar` | Paper / Spigot / Folia |
-| Velocity プロキシ | `cryptpacket-velocity-<version>.jar` | Velocity |
-| BungeeCord プロキシ | `cryptpacket-bungee-<version>.jar` | BungeeCord |
+**mod**: 同じ jar をクライアントでも専用サーバーでも使えます。
 
-mod には Fabric Loader 0.20.1 以上と Fabric API が必要です。同じ jar を Fabric の専用サーバーでも使えます。NeoForge 用の jar には NeoForge 21.0〜21.11（`+1.21` の jar）か 26.1〜26.3（`+26` の jar）が必要で、ほかの mod は要りません。こちらも専用サーバーで使えます。サーバープラグインには Java 21 以上が必要です。プラグインは、プレイヤーが接続する先のサーバーかプロキシに入れてください。プロキシからしか接続されないバックエンドサーバーには入れないでください。
+| ローダー | Minecraft | Java | ファイル | ほかに必要なもの |
+| --- | --- | --- | --- | --- |
+| Fabric | 1.21〜1.21.11 | 21 以上 | `cryptpacket-fabric-<version>+1.21.jar` | Fabric Loader 0.20.1 以上、Fabric API |
+| Fabric | 26.1〜26.3 | 25 以上 | `cryptpacket-fabric-<version>+26.jar` | Fabric Loader 0.20.1 以上、Fabric API |
+| NeoForge | 1.21〜1.21.11 | 21 以上 | `cryptpacket-neoforge-<version>+1.21.jar` | NeoForge 21.0〜21.11 |
+| NeoForge | 26.1〜26.3 | 25 以上 | `cryptpacket-neoforge-<version>+26.jar` | NeoForge 26.1〜26.3 |
 
-### プレイヤー向け
+**サーバープラグイン**（Java 21 以上）:
 
-1. 使っている Minecraft のバージョンに合う jar を `mods/` に入れます。
+| サーバー | ファイル |
+| --- | --- |
+| Bukkit 系サーバー（Paper、Spigot、Folia） | `cryptpacket-bukkit-<version>.jar` |
+| Velocity | `cryptpacket-velocity-<version>.jar` |
+| BungeeCord | `cryptpacket-bungee-<version>.jar` |
+
+プラグインは、プレイヤーが接続する先のサーバーかプロキシに入れてください。プロキシからしか接続されないバックエンドサーバーには入れないでください。
+
+## プレイヤー向け
+
+1. 使っているローダーと Minecraft のバージョンに合う mod の jar を `mods/` に入れます。
 2. CryptPacket を導入したサーバーに参加します。初回に鍵の指紋が記憶（ピン留め）され、F3 画面に `CryptPacket: encrypted (<方式>)` と表示されます。
 3. 後でサーバーが別の鍵を提示した場合は、接続を拒否します。切断画面の「Trust the new key...」から、確認を経て承認できます。サーバー管理者が告知した指紋の場合だけ承認してください。ピン留め済みのサーバーが暗号化しなくなった場合も接続を拒否します。それでも参加したい場合は、切断画面の「暗号化せずに参加…」（英語表示では「Join without encryption...」）を押し、警告を確認して参加します。一度参加すると、サーバーが再び暗号化するまで確認は表示されません。
-4. 必要に応じて、サーバー一覧の「CryptPacket」ボタン（Mod Menu があればそこからも）で設定を開けます。暗号化をオフにしたり、受け付ける鍵交換方式（サーバーが標準で使う X25519+ML-KEM-768、X25519、X25519+ML-KEM-1024）を選んだりできます。使用される暗号と優先順位は、サーバー側が決めます。オフにした方式しか提示しないサーバーには接続しません。
+4. 必要に応じて、サーバー一覧の「CryptPacket」ボタン（Fabric では Mod Menu から、NeoForge では Mods 画面の「Config」ボタンからも）で設定を開けます。暗号化をオフにしたり、受け付ける鍵交換方式（サーバーが標準で使う X25519+ML-KEM-768、X25519、X25519+ML-KEM-1024）を選んだりできます。使用される暗号と優先順位は、サーバー側が決めます。オフにした方式しか提示しないサーバーには接続しません。
 
 サーバー一覧では、CryptPacket に対応したサーバーの ping のアンテナが青くなります。重ねると、ping 値の下に「CryptPacket (検証済み)」か「CryptPacket (未検証)」と出ます。検証済みは、そのアドレスに保存済みの鍵をサーバーが名乗っている場合です。どちらも保証ではなく（指紋は誰でも ping の応答に写せます）、鍵の確認は参加するときに行います。
 
 ピン留めした鍵は `config/cryptpacket/trust.json` に保存されます。
 
-### サーバー管理者向け
+## サーバー管理者向け
 
-1. プラグインの jar を `plugins` に入れて、サーバーを起動します（Fabric サーバーでは、mod の jar と Fabric API を `mods` に入れます。NeoForge サーバーでは mod の jar だけです）。
+1. jar を `plugins`（プラグイン）か `mods`（Fabric / NeoForge サーバー。Fabric では Fabric API も必要）に入れて、サーバーを起動します。
 2. ログに鍵の指紋が表示されます。`/cryptpacket info`（権限 `cryptpacket.admin`）でも確認できます（Fabric サーバーと NeoForge サーバーにはコマンドがないので、ログを見てください）。プレイヤーが照合できるように公開してください。
 3. 必要に応じて設定を編集し、再起動します。
 
@@ -194,15 +207,14 @@ Velocity・Paper・BungeeCord の PROXY protocol（HAProxy などのロードバ
 
 `keys/` の中のファイルは公開しないでください。鍵を入れ替えると、以前の鍵をピン留めしたクライアントでは、プレイヤーが新しい指紋を承認するまで接続できません。
 
-### サーバーの設定
+## サーバーの設定
 
 | サーバー側 | 設定ファイル | 鍵 |
 | --- | --- | --- |
 | Velocity | `plugins/cryptpacket/config.toml` | `plugins/cryptpacket/keys/` |
-| Paper, Spigot, Bukkit, Folia | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
+| Bukkit 系サーバー（Paper、Spigot、Folia） | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
 | BungeeCord | `plugins/CryptPacket/config.yml` | `plugins/CryptPacket/keys/` |
-| Fabric サーバー | `config/cryptpacket/server.toml` | `config/cryptpacket/keys/` |
-| NeoForge サーバー | `config/cryptpacket/server.toml` | `config/cryptpacket/keys/` |
+| Fabric / NeoForge サーバー | `config/cryptpacket/server.toml` | `config/cryptpacket/keys/` |
 
 **方式**:
 
@@ -219,7 +231,7 @@ Velocity・Paper・BungeeCord の PROXY protocol（HAProxy などのロードバ
 
 新しく作る鍵ファイルは、所有者だけが読めます（モード `rw-------`。Windows では、作成したユーザーだけに ACL を絞ります）。以前のビルドで作ったファイルは元の権限のままなので、必要に応じて自分で制限してください。
 
-### 制限
+## 制限
 
 - 接続の切断は認証されません。通信経路上の第三者は、TCP のリセットと同じように接続を途中で終わらせることはできます。ただし、データの改ざん、順序の入れ替え、挿入はできません。
 - パケットごとに 1 レコードになるため（長さ 2 バイトとタグ 16 バイト）、通信量と CPU の負担が少し増えます。
