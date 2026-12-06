@@ -8,6 +8,7 @@ import io.github.siiart.cryptpacket.core.trust.Fingerprint;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** The server-side state every platform needs: the configuration, the identity keys and their fingerprints. */
@@ -46,6 +47,14 @@ public final class CryptPacketServer {
     /** Suite id to key fingerprint, in the order of {@link PluginConfig#suites()}. */
     public Map<String, String> fingerprints() {
         return fingerprints;
+    }
+
+    /**
+     * The key fingerprints to show clients that ping the server, each once: suites can share an identity key.
+     * Empty when the server is not to be shown as supporting CryptPacket.
+     */
+    public List<String> advertisedKeys() {
+        return config.showInServerList() ? fingerprints.values().stream().distinct().toList() : List.of();
     }
 
     /** A negotiator for one login. */

@@ -9,3 +9,7 @@ suites:
 # Disconnect clients that do not support CryptPacket.
 # Clients older than Minecraft 1.13 cannot encrypt and are refused too.
 require-encryption: false
+
+# Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
+# Anyone who pings the server can then see that it runs CryptPacket, and its key fingerprint.
+show-in-server-list: true

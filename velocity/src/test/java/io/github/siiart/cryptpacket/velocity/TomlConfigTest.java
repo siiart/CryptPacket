@@ -38,6 +38,14 @@ class TomlConfigTest {
     }
 
     @Test
+    void readsWhetherSupportIsShownInTheServerList() throws ConfigException {
+        assertTrue(TomlConfig.parse(TomlConfig.DEFAULT_TEXT).showInServerList());
+        assertTrue(TomlConfig.parse("").showInServerList(), "configurations written before the setting existed");
+        assertFalse(TomlConfig.parse("show-in-server-list = false").showInServerList());
+        assertThrows(ConfigException.class, () -> TomlConfig.parse("show-in-server-list = \"no\""));
+    }
+
+    @Test
     void emptyTextUsesDefaults() throws ConfigException {
         PluginConfig config = TomlConfig.parse("");
         assertEquals(List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.HYBRID_1024_ID), config.suites());

@@ -12,6 +12,7 @@ import io.netty.util.AttributeKey;
 import io.netty.util.ReferenceCountUtil;
 import io.netty.util.concurrent.ScheduledFuture;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -25,7 +26,8 @@ import java.util.function.Supplier;
  * Login Plugin Requests and consumes the Login Plugin Responses, so the server never sees any of it. Once the
  * negotiation ends, the held packets are released unchanged and this handler removes itself.
  *
- * <p>Connections that are not logins (status pings, legacy pings) are passed through untouched. Bytes this handler
+ * <p>Connections that are not logins (status pings, legacy pings) are passed through untouched; for a status ping a
+ * {@link StatusMarker} is left behind that marks the response. Bytes this handler
  * cannot recognise are passed through too, unless encryption is required: then they are refused, because the
  * real server may accept something this parser does not.
  *
@@ -78,6 +80,7 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
     private final Supplier<ServerNegotiator> negotiators;
     private final boolean requireEncryption;
     private final LoginNegotiation.Listener listener;
+    private final List<String> statusKeys;
 
     private ChannelHandlerContext context;
     private State state = State.HANDSHAKE;
@@ -92,9 +95,16 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
 
     public LoginInterceptor(Supplier<ServerNegotiator> negotiators, boolean requireEncryption,
             LoginNegotiation.Listener listener) {
+        this(negotiators, requireEncryption, listener, List.of());
+    }
+
+    /** {@code statusKeys} are shown to clients that ping the server; with none, pings are left alone. */
+    public LoginInterceptor(Supplier<ServerNegotiator> negotiators, boolean requireEncryption,
+            LoginNegotiation.Listener listener, List<String> statusKeys) {
         this.negotiators = negotiators;
         this.requireEncryption = requireEncryption;
         this.listener = listener;
+        this.statusKeys = List.copyOf(statusKeys);
     }
 
     /** Who is at the other end of {@code channel}, for the log. */
@@ -197,6 +207,10 @@ public final class LoginInterceptor extends ChannelInboundHandlerAdapter impleme
         int protocol = fields[0];
         int nextState = fields[1];
         if (nextState == NEXT_STATE_STATUS) {
+            if (!statusKeys.isEmpty()) {
+                // Head side of this handler, so that it stays first and sees the response as it leaves.
+                ctx.pipeline().addBefore(ctx.name(), StatusMarker.NAME, new StatusMarker(statusKeys));
+            }
             passThrough(ctx);
             return false;
         }

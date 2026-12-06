@@ -9,3 +9,7 @@ suites:
 # Disconnect clients that do not support CryptPacket.
 # Do not enable this on a server behind a proxy: the proxy cannot encrypt, so every player would be refused.
 require-encryption: false
+
+# Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
+# Anyone who pings the server can then see that it runs CryptPacket, and its key fingerprint.
+show-in-server-list: true

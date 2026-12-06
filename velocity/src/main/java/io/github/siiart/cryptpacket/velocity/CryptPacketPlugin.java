@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.PreLoginEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
+import com.velocitypowered.api.event.proxy.ProxyPingEvent;
 import com.velocitypowered.api.network.ProtocolVersion;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
@@ -15,6 +16,7 @@ import io.github.siiart.cryptpacket.server.ConfigException;
 import io.github.siiart.cryptpacket.server.CryptPacketServer;
 import io.github.siiart.cryptpacket.server.LoginNegotiation;
 import io.github.siiart.cryptpacket.server.PluginConfig;
+import io.github.siiart.cryptpacket.server.StatusMarker;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.Component;
@@ -33,6 +35,7 @@ public final class CryptPacketPlugin {
     private final Logger logger;
     private final Path dataDirectory;
     private final AtomicBoolean channelWarned = new AtomicBoolean();
+    private final AtomicBoolean pingWarned = new AtomicBoolean();
     private volatile CryptPacketServer active;
     /** Set when the plugin could not start although encryption is, or may be, required. */
     private volatile boolean refuseLogins;
@@ -105,6 +108,25 @@ public final class CryptPacketPlugin {
             logger.warn("[{}] could not start negotiation", user, e);
             if (require) {
                 event.setResult(PreLoginEvent.PreLoginComponentResult.denied(REQUIRED));
+            }
+        }
+    }
+
+    /** Marks the response to a server list ping; a ping that cannot be marked is answered as usual. */
+    @Subscribe
+    public void onPing(ProxyPingEvent event) {
+        CryptPacketServer current = active;
+        // The answer to a legacy ping has no JSON to mark.
+        if (current == null || current.advertisedKeys().isEmpty()
+                || event.getConnection().getProtocolVersion() == ProtocolVersion.LEGACY) {
+            return;
+        }
+        try {
+            ChannelAccess.statusChannelOf(event.getConnection()).pipeline()
+                    .addFirst(StatusMarker.NAME, new StatusMarker(current.advertisedKeys()));
+        } catch (ChannelUnavailableException | RuntimeException e) {
+            if (pingWarned.compareAndSet(false, true)) {
+                logger.warn("Cannot mark server list pings ({}); they are answered without the mark", e.getMessage(), e);
             }
         }
     }

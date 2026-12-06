@@ -233,6 +233,38 @@ class LoginInterceptorTest {
         assertTrue(channel.isOpen());
     }
 
+    /** The response of a status connection is marked; other connections get no marker at all. */
+    @Test
+    void marksTheStatusResponseWhenThereAreKeysToShow() {
+        sink = new Sink();
+        channel = new EmbeddedChannel(new LoginInterceptor(() -> server, true,
+                (outcome, detail) -> outcomes.add(outcome), List.of("SHA256:abc")), sink);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 1), frame(new byte[] {0})));
+        assertFalse(interceptorPresent());
+
+        byte[] json = "{\"description\":\"hi\"}".getBytes(StandardCharsets.UTF_8);
+        channel.writeOutbound(Unpooled.wrappedBuffer(frame(concat(new byte[] {0, (byte) json.length}, json))));
+
+        ByteBuf out = channel.readOutbound();
+        assertTrue(out.toString(StandardCharsets.UTF_8)
+                .contains("{\"cryptpacket\":{\"keys\":[\"SHA256:abc\"]},\"description\":\"hi\"}"));
+        out.release();
+    }
+
+    @Test
+    void addsNoMarkerWithoutKeysOrForALogin() {
+        open(false);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 1), frame(new byte[] {0})));
+        assertNull(channel.pipeline().get(StatusMarker.class));
+        channel.finishAndReleaseAll();
+
+        sink = new Sink();
+        channel = new EmbeddedChannel(new LoginInterceptor(() -> server, false,
+                (outcome, detail) -> outcomes.add(outcome), List.of("SHA256:abc")), sink);
+        send(concat(handshake(CURRENT_PROTOCOL, "example.org", 2), loginStart()));
+        assertNull(channel.pipeline().get(StatusMarker.class));
+    }
+
     /** Server list pingers (mc-monitor, mcstatus and others) send protocol -1; a required server must still answer. */
     @Test
     void passesStatusConnectionsWithANegativeProtocolThrough() {

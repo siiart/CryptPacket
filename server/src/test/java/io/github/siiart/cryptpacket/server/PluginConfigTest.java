@@ -13,7 +13,7 @@ class PluginConfigTest {
 
     @Test
     void usesTheDefaultSuiteAndOptionalEncryptionWhenNothingIsSet() throws Exception {
-        PluginConfig config = PluginConfig.of(null, null);
+        PluginConfig config = PluginConfig.of(null, null, null);
         assertEquals(List.of(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.HYBRID_1024_ID), config.suites());
         assertFalse(config.requireEncryption());
     }
@@ -21,17 +21,17 @@ class PluginConfigTest {
     @Test
     void readsValuesAsYamlOrTomlParsersDeliverThem() throws Exception {
         PluginConfig config = PluginConfig.of(
-                List.of("noise-nx-25519-aesgcm-sha256", "noise-nx-25519-chachapoly-sha256"), Boolean.TRUE);
+                List.of("noise-nx-25519-aesgcm-sha256", "noise-nx-25519-chachapoly-sha256"), Boolean.TRUE, null);
         assertEquals(List.of("noise-nx-25519-aesgcm-sha256", "noise-nx-25519-chachapoly-sha256"), config.suites());
         assertTrue(config.requireEncryption());
     }
 
     @Test
     void rejectsValuesOfTheWrongType() {
-        assertThrows(ConfigException.class, () -> PluginConfig.of(null, "yes"));
-        assertThrows(ConfigException.class, () -> PluginConfig.of("noise-nx-25519-chachapoly-sha256", null));
-        assertThrows(ConfigException.class, () -> PluginConfig.of(List.of(), null));
-        assertThrows(ConfigException.class, () -> PluginConfig.of(List.of(42), null));
+        assertThrows(ConfigException.class, () -> PluginConfig.of(null, "yes", null));
+        assertThrows(ConfigException.class, () -> PluginConfig.of("noise-nx-25519-chachapoly-sha256", null, null));
+        assertThrows(ConfigException.class, () -> PluginConfig.of(List.of(), null, null));
+        assertThrows(ConfigException.class, () -> PluginConfig.of(List.of(42), null, null));
     }
 
     /** For a plugin that cannot start: logins continue only when the setting is plainly off. */
@@ -47,8 +47,16 @@ class PluginConfigTest {
 
     @Test
     void rejectsMalformedAndDuplicateSuiteIds() {
-        assertThrows(ConfigException.class, () -> PluginConfig.of(List.of("Not A Suite!"), null));
+        assertThrows(ConfigException.class, () -> PluginConfig.of(List.of("Not A Suite!"), null, null));
         assertThrows(ConfigException.class, () -> PluginConfig.of(
-                List.of("noise-nx-25519-aesgcm-sha256", "noise-nx-25519-aesgcm-sha256"), null));
+                List.of("noise-nx-25519-aesgcm-sha256", "noise-nx-25519-aesgcm-sha256"), null, null));
+    }
+
+    @Test
+    void showsSupportInTheServerListUnlessTurnedOff() throws Exception {
+        assertTrue(PluginConfig.of(null, null, null).showInServerList());
+        assertTrue(PluginConfig.of(null, null, Boolean.TRUE).showInServerList());
+        assertFalse(PluginConfig.of(null, null, Boolean.FALSE).showInServerList());
+        assertThrows(ConfigException.class, () -> PluginConfig.of(null, null, "false"));
     }
 }

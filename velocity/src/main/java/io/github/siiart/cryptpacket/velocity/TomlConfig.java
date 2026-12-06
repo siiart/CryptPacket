@@ -20,6 +20,10 @@ final class TomlConfig {
 
             # Disconnect clients that do not support CryptPacket.
             require-encryption = false
+
+            # Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
+            # Anyone who pings the server can then see that it runs CryptPacket, and its key fingerprint.
+            show-in-server-list = true
             """.formatted(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.HYBRID_1024_ID);
 
     private TomlConfig() {
@@ -57,6 +61,6 @@ final class TomlConfig {
         } catch (RuntimeException e) {
             throw new ConfigException("invalid TOML: " + e.getMessage(), e);
         }
-        return PluginConfig.of(toml.get("suites"), toml.get("require-encryption"));
+        return PluginConfig.of(toml.get("suites"), toml.get("require-encryption"), toml.get("show-in-server-list"));
     }
 }

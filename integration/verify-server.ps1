@@ -140,6 +140,12 @@ function Get-Status([switch]$NegativeProtocol) {
     finally { $tcp.Dispose() }
 }
 
+# The JSON of a status response, or $null when it does not parse.
+function Get-StatusJson([switch]$NegativeProtocol) {
+    $text = if ($NegativeProtocol) { Get-Status -NegativeProtocol } else { Get-Status }
+    try { $text.Substring($text.IndexOf('{')) | ConvertFrom-Json } catch { $null }
+}
+
 function Assert-That([string]$name, [bool]$condition) {
     if ($condition) { Write-Host "PASS $name" } else { Write-Host "FAIL $name"; $script:failed++ }
 }
@@ -271,6 +277,10 @@ try {
     Assert-That "optional: a client older than 1.13 is not refused by CryptPacket" ($r.Output -notmatch "requires CryptPacket|could not secure")
     Assert-That "optional: the server list ping still works" ((Get-Status) -match '"version"')
     $logs = Get-Logs $service
+    $fingerprint = [regex]::Match($logs, "key fingerprint (SHA256:\S+)").Groups[1].Value
+    $status = Get-StatusJson
+    Assert-That "optional: the server list ping names the key once, as the log does" `
+        ($status -and $fingerprint -and @($status.cryptpacket.keys).Count -eq 1 -and $status.cryptpacket.keys[0] -eq $fingerprint -and $status.version.name)
     Assert-That "startup logs the key fingerprint" ($logs -match "key fingerprint SHA256:")
     Assert-That "no plugin errors in the log" ($logs -notmatch "CryptPacket is disabled|Cannot hook")
 
@@ -288,7 +298,16 @@ try {
     $r = Invoke-Client "padded"
     Assert-That "required: a handshake that starts like a legacy ping does not get in" ($r.Code -ne 0 -and $r.Output -notmatch "LOGIN_SUCCESS")
     Assert-That "required: the server list ping still works" ((Get-Status) -match '"version"')
-    Assert-That "required: a monitoring ping with protocol -1 still works" ((Get-Status -NegativeProtocol) -match '"version"')
+    # One ping for both checks: BungeeCord throttles connections that follow each other closely.
+    Assert-That "required: a monitoring ping with protocol -1 still works" ($status -and $status.version.name)
+    Assert-That "required: the ping of a monitoring tool carries the key too" ($status -and @($status.cryptpacket.keys).Count -eq 1)
+
+    # Turned off, the ping is the server's own.
+    Start-Server $false "suites:`n  - noise-nx-25519-chachapoly-sha256`nrequire-encryption: false`nshow-in-server-list: false`n"
+    $status = Get-StatusJson
+    Assert-That "hidden: the server list ping carries no mark" ($status -and $status.version.name -and -not $status.cryptpacket)
+    $r = Invoke-Client "cryptpacket"
+    Assert-That "hidden: encryption still works" ($r.Code -eq 0 -and $r.Output -match "record_layer=true")
     }
 }
 finally {

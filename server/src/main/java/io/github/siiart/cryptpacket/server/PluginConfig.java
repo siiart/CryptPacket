@@ -11,19 +11,20 @@ import java.util.List;
  *
  * @param suites suite ids offered to clients, in order of preference
  * @param requireEncryption disconnect clients that cannot negotiate encryption
+ * @param showInServerList tell clients that ping the server that it supports CryptPacket
  */
-public record PluginConfig(List<String> suites, boolean requireEncryption) {
+public record PluginConfig(List<String> suites, boolean requireEncryption, boolean showInServerList) {
 
     public PluginConfig {
         suites = List.copyOf(suites);
     }
 
     /** Validates raw values read from a configuration file; {@code null} means "not set". */
-    public static PluginConfig of(Object suites, Object requireEncryption) throws ConfigException {
-        if (requireEncryption != null && !(requireEncryption instanceof Boolean)) {
-            throw new ConfigException("require-encryption must be true or false");
-        }
-        return new PluginConfig(readSuites(suites), Boolean.TRUE.equals(requireEncryption));
+    public static PluginConfig of(Object suites, Object requireEncryption, Object showInServerList)
+            throws ConfigException {
+        boolean require = readFlag("require-encryption", requireEncryption, false);
+        boolean show = readFlag("show-in-server-list", showInServerList, true);
+        return new PluginConfig(readSuites(suites), require, show);
     }
 
     /**
@@ -32,6 +33,16 @@ public record PluginConfig(List<String> suites, boolean requireEncryption) {
      */
     public static boolean mayRequireEncryption(Object requireEncryption) {
         return requireEncryption != null && !Boolean.FALSE.equals(requireEncryption);
+    }
+
+    private static boolean readFlag(String name, Object value, boolean unset) throws ConfigException {
+        if (value == null) {
+            return unset;
+        }
+        if (!(value instanceof Boolean flag)) {
+            throw new ConfigException(name + " must be true or false");
+        }
+        return flag;
     }
 
     private static List<String> readSuites(Object value) throws ConfigException {
