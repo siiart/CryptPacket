@@ -30,7 +30,11 @@ abstract class ServerEntryMixin {
     @Unique
     private List<Component> cryptpacket$lines;
 
-    // Up to 1.21.5 the tooltip is split at line breaks, so the second line can be part of it.
+    /*
+     * Up to 1.21.5 the tooltip is split at line breaks, so the second line can be part of it. From 1.21.6 it is not:
+     * the line break would reach other mods that draw or change the tooltip as a glyph, so the note follows on the
+     * same line there, and cryptpacket$tooltip below draws the two lines instead.
+     */
     @Inject(method = "refreshStatus", at = @At("TAIL"))
     private void cryptpacket$mark(CallbackInfo ci) {
         cryptpacket$lines = null;
@@ -41,7 +45,7 @@ abstract class ServerEntryMixin {
         // The blue copies of the vanilla sprites are made by assets/minecraft/atlases/gui.json.
         McCompat.blueStatusIcon(this);
         cryptpacket$lines = List.of(statusIconTooltip, note);
-        statusIconTooltip = statusIconTooltip.copy().append("\n").append(note);
+        statusIconTooltip = statusIconTooltip.copy().append(McCompat.SINGLE_LINE_TOOLTIP ? " - " : "\n").append(note);
     }
 
     /*

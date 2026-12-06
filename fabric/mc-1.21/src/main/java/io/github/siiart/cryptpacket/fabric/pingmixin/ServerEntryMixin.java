@@ -2,6 +2,7 @@ package io.github.siiart.cryptpacket.fabric.pingmixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import io.github.siiart.cryptpacket.fabric.McCompat;
 import io.github.siiart.cryptpacket.fabric.ServerListMark;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -32,7 +33,11 @@ abstract class ServerEntryMixin {
     @Unique
     private List<Component> cryptpacket$lines;
 
-    // Up to 1.21.5 the tooltip is split at line breaks, so the second line can be part of it.
+    /*
+     * Up to 1.21.5 the tooltip is split at line breaks, so the second line can be part of it. From 1.21.6 it is not:
+     * the line break would reach other mods that draw or change the tooltip as a glyph, so the note follows on the
+     * same line there, and cryptpacket$tooltip below draws the two lines instead.
+     */
     @Inject(method = "refreshStatus", at = @At("TAIL"))
     private void cryptpacket$mark(CallbackInfo ci) {
         cryptpacket$lines = null;
@@ -43,7 +48,7 @@ abstract class ServerEntryMixin {
         // The blue copies of the vanilla sprites are made by assets/minecraft/atlases/gui.json.
         statusIcon = ResourceLocation.withDefaultNamespace("gui/sprites/" + statusIcon.getPath() + "_cryptpacket");
         cryptpacket$lines = List.of(statusIconTooltip, note);
-        statusIconTooltip = statusIconTooltip.copy().append("\n").append(note);
+        statusIconTooltip = statusIconTooltip.copy().append(McCompat.SINGLE_LINE_TOOLTIP ? " - " : "\n").append(note);
     }
 
     /*

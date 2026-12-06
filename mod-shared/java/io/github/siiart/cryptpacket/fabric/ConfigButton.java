@@ -1,16 +1,26 @@
 package io.github.siiart.cryptpacket.fabric;
 
+import io.github.siiart.cryptpacket.fabric.common.ButtonPlacement;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.network.chat.Component;
 
-/** Adds the button that opens the settings to the top right corner of the server list. */
+/**
+ * Adds the button that opens the settings to the top right corner of the server list, or just left of the buttons
+ * other mods have put there.
+ */
 final class ConfigButton {
 
     private static final int WIDTH = 90;
     private static final int HEIGHT = 20;
+    private static final int MARGIN = 6;
+    private static final int TITLE_HALF_WIDTH = 56;
+    private static final int MAX_OTHER_HEIGHT = 40;
 
     private static Screen screen;
     private static Button button;
@@ -41,9 +51,22 @@ final class ConfigButton {
     }
 
     private static void place() {
-        if (button != null) {
-            button.setX(screen.width - WIDTH - 6);
-            button.setY(6);
+        if (button == null) {
+            return;
         }
+        List<ButtonPlacement.Box> others = new ArrayList<>();
+        // Other mods may have put buttons in the same corner. The list of servers fills the screen and is not one of
+        // them: nothing that tall is a button.
+        for (AbstractWidget widget : McCompat.widgets(screen)) {
+            if (widget != button && widget.visible && widget.getHeight() <= MAX_OTHER_HEIGHT) {
+                others.add(new ButtonPlacement.Box(widget.getX(), widget.getY(), widget.getWidth(),
+                        widget.getHeight()));
+            }
+        }
+        // Not left of the title, which is in the middle of the screen.
+        ButtonPlacement.Position position = ButtonPlacement.place(screen.width, WIDTH, HEIGHT, MARGIN,
+                screen.width / 2 + TITLE_HALF_WIDTH, others);
+        button.setX(position.x());
+        button.setY(position.y());
     }
 }

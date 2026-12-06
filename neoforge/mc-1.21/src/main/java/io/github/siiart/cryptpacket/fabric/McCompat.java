@@ -24,6 +24,9 @@ public final class McCompat {
     // NeoForge runs the game with the names of the Minecraft version, which Fabric's stable names hide.
     private static final MethodHandle TOOLTIP = tooltipHandle();
 
+    /** Whether a tooltip is one line unless given as a list: setComponentTooltipForNextFrame exists from 1.21.6. */
+    public static final boolean SINGLE_LINE_TOOLTIP = hasMethod("setComponentTooltipForNextFrame");
+
     private McCompat() {
     }
 
@@ -37,6 +40,15 @@ public final class McCompat {
             }
         }
         return null;
+    }
+
+    private static boolean hasMethod(String name) {
+        try {
+            GuiGraphics.class.getMethod(name, Font.class, List.class, int.class, int.class);
+            return true;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
     }
 
     /** Draws the tooltip lines; false when this game version offers no such method. */
