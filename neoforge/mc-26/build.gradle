@@ -89,6 +89,8 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 jar {
+	// The copied libraries come from a closure, which Gradle cannot trace back to the tasks that build them.
+	dependsOn configurations.merged
 	from(rootProject.files('LICENSE', 'THIRD-PARTY-NOTICES.md')) { into 'META-INF' }
 	if (!withHarness) {
 		exclude 'io/github/siiart/cryptpacket/fabric/harness/**'
