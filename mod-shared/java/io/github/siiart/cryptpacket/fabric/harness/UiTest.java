@@ -3,9 +3,8 @@ package io.github.siiart.cryptpacket.fabric.harness;
 import io.github.siiart.cryptpacket.fabric.CryptPacketClient;
 import io.github.siiart.cryptpacket.fabric.McCompat;
 import java.lang.reflect.Field;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -28,8 +27,8 @@ public final class UiTest {
     private UiTest() {
     }
 
-    public static void install() {
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+    public static void install(Consumer<Consumer<Minecraft>> ticker) {
+        ticker.accept(client -> {
             ticks++;
             if (ticks < 300 || ticks % PAUSE != 0 || HarnessCompat.currentScreen(client) == null) {
                 return;
@@ -74,7 +73,7 @@ public final class UiTest {
             case 8 -> {
                 var config = CryptPacketClient.runtime().config();
                 LOG.info("CRYPTPACKET_RESULT ui saved enabled={} suites={}", config.enabled(), config.suites());
-                if (FabricLoader.getInstance().isModLoaded("modmenu")) {
+                if (hasModMenu()) {
                     // Mod Menu's own lookup: proves that the entry point is found and builds a screen.
                     Screen fromModMenu = (Screen) Class.forName("com.terraformersmc.modmenu.ModMenu")
                             .getMethod("getConfigScreen", String.class, Screen.class)
@@ -91,6 +90,15 @@ public final class UiTest {
                 LOG.info("CRYPTPACKET_RESULT ui done");
                 client.stop();
             }
+        }
+    }
+
+    private static boolean hasModMenu() {
+        try {
+            Class.forName("com.terraformersmc.modmenu.ModMenu");
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
         }
     }
 

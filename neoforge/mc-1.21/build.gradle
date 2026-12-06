@@ -11,7 +11,9 @@ base {
 }
 
 // Compile against the oldest supported version (1.21); -Pnf=<NeoForge version> only selects the runtime to launch.
-def neoForgeVersion = providers.gradleProperty('nf').getOrElse('21.0.167')
+// The property is shared with the 26 module, so a version of the other family is ignored here.
+def requestedNeoForge = providers.gradleProperty('nf').getOrElse('')
+def neoForgeVersion = requestedNeoForge.startsWith('21.') ? requestedNeoForge : '21.0.167'
 // -Pquickplay=<host:port> joins that server when the development client starts.
 def quickPlay = providers.gradleProperty('quickPlay').getOrNull()
 
@@ -29,7 +31,10 @@ repositories {
 	mavenCentral()
 }
 
-def passthrough = ['configDir', 'simulateHookFailure'].collectEntries {
+// -PwithHarness=true keeps the development harness in the jar (verification builds only; never publish it).
+def withHarness = providers.gradleProperty('withHarness').map { it.toBoolean() }.getOrElse(false)
+
+def passthrough = ['configDir', 'simulateHookFailure', 'autoconnect', 'pin', 'uiTest', 'approvalTest', 'pingTest', 'pingPlain'].collectEntries {
 	[it, System.getProperty("cryptpacket.${it}")]
 }.findAll { it.value != null }
 
@@ -92,6 +97,9 @@ tasks.withType(JavaCompile).configureEach {
 
 jar {
 	from(rootProject.files('LICENSE', 'THIRD-PARTY-NOTICES.md')) { into 'META-INF' }
+	if (!withHarness) {
+		exclude 'io/github/siiart/cryptpacket/fabric/harness/**'
+	}
 	from({ configurations.merged.collect { zipTree(it) } }) {
 		exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', 'META-INF/maven/**',
 				'module-info.class', 'META-INF/versions/*/module-info.class'

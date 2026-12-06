@@ -7,7 +7,7 @@ import io.github.siiart.cryptpacket.fabric.common.PingMark;
 import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -20,18 +20,21 @@ import org.slf4j.LoggerFactory;
 /**
  * With {@code -Dcryptpacket.pingTest=true}: shows the server list with the server joined before, the same one under
  * an address it was never joined by and a server without the plugin, and takes screenshots of the ping bars and
- * their tooltips. Join {@code localhost:25565} with the same config directory first, so that its key is saved.
+ * their tooltips. Join {@code localhost:25565} (or the {@code autoconnect} address) with the same config directory
+ * first, so that its key is saved. {@code cryptpacket.pingPlain} is the address of the server without the plugin.
  */
 public final class PingTest {
 
     private static final Logger LOG = LoggerFactory.getLogger("cryptpacket-harness");
     private static int ticks;
+    private static final String JOINED = System.getProperty("cryptpacket.autoconnect", "localhost:25565");
+    private static final String PLAIN = System.getProperty("cryptpacket.pingPlain", "localhost:25567");
 
     private PingTest() {
     }
 
-    public static void install() {
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+    public static void install(Consumer<Consumer<Minecraft>> ticker) {
+        ticker.accept(client -> {
             if (HarnessCompat.currentScreen(client) == null) {
                 return;
             }
@@ -49,9 +52,9 @@ public final class PingTest {
         switch (ticks) {
             case 200 -> {
                 ServerList servers = new ServerList(client);
-                servers.add(new ServerData("joined before", "localhost:25565", ServerData.Type.OTHER), false);
-                servers.add(new ServerData("never joined", "127.0.0.1:25565", ServerData.Type.OTHER), false);
-                servers.add(new ServerData("without plugin", "localhost:25567", ServerData.Type.OTHER), false);
+                servers.add(new ServerData("joined before", JOINED, ServerData.Type.OTHER), false);
+                servers.add(new ServerData("never joined", otherName(JOINED), ServerData.Type.OTHER), false);
+                servers.add(new ServerData("without plugin", PLAIN, ServerData.Type.OTHER), false);
                 servers.save();
                 McCompat.showScreen(client, new JoinMultiplayerScreen(new TitleScreen()));
             }
@@ -78,6 +81,11 @@ public final class PingTest {
             default -> {
             }
         }
+    }
+
+    // The same server under an address it was never joined by.
+    private static String otherName(String address) {
+        return address.replaceFirst("^localhost", "127.0.0.1");
     }
 
     private static ServerSelectionList list(Minecraft client) {

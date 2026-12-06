@@ -12,10 +12,14 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** The client entry point: connects {@link CryptPacketClient} and {@link ClientHooks} to NeoForge. */
 @Mod(value = "cryptpacket", dist = Dist.CLIENT)
 public final class CryptPacketNeoForge {
+
+    private static final Logger LOG = LoggerFactory.getLogger("cryptpacket");
 
     public CryptPacketNeoForge(ModContainer container) {
         String override = System.getProperty("cryptpacket.configDir");
@@ -27,5 +31,20 @@ public final class CryptPacketNeoForge {
                 event -> ClientHooks.endTick(Minecraft.getInstance()));
         container.registerExtensionPoint(IConfigScreenFactory.class,
                 (mod, parent) -> ClientHooks.configScreen(parent));
+
+        if (System.getProperty("cryptpacket.autoconnect") != null || Boolean.getBoolean("cryptpacket.uiTest")
+                || Boolean.getBoolean("cryptpacket.approvalTest") || Boolean.getBoolean("cryptpacket.pingTest")) {
+            installHarness();
+        }
+    }
+
+    // The development harness is not in the distributable jar.
+    private static void installHarness() {
+        try {
+            Class.forName("io.github.siiart.cryptpacket.fabric.harness.NeoForgeHarness").getMethod("install")
+                    .invoke(null);
+        } catch (ReflectiveOperationException e) {
+            LOG.warn("test harness unavailable", e);
+        }
     }
 }

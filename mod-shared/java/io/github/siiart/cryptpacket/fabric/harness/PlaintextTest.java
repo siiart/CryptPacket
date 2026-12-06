@@ -2,8 +2,8 @@ package io.github.siiart.cryptpacket.fabric.harness;
 
 import io.github.siiart.cryptpacket.fabric.McCompat;
 import io.github.siiart.cryptpacket.fabric.mixin.ConnectionAccessor;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -35,8 +35,8 @@ public final class PlaintextTest {
     private PlaintextTest() {
     }
 
-    public static void install() {
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+    public static void install(Consumer<Consumer<Minecraft>> ticker) {
+        ticker.accept(client -> {
             ticks++;
             if (ticks % PAUSE != 0) {
                 return;

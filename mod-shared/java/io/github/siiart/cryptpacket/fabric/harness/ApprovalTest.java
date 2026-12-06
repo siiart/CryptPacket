@@ -3,8 +3,8 @@ package io.github.siiart.cryptpacket.fabric.harness;
 import io.github.siiart.cryptpacket.fabric.McCompat;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
@@ -37,8 +37,8 @@ public final class ApprovalTest {
     private ApprovalTest() {
     }
 
-    public static void install() {
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+    public static void install(Consumer<Consumer<Minecraft>> ticker) {
+        ticker.accept(client -> {
             ticks++;
             if (ticks % PAUSE != 0) {
                 return;
