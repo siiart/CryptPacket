@@ -84,7 +84,7 @@ show-in-server-list: true
 
 (Velocity uses `plugins/cryptpacket/config.toml` and a Fabric or NeoForge server `config/cryptpacket/server.toml`, with the same four keys.)
 
-`identity` is read only when `keys/identity.key` does not exist yet and is created; the file then keeps its own algorithms. A config that asks for other algorithms than the file holds is ignored: the server logs a warning and keeps using the file's key, so the fingerprint players pinned does not change. To switch, delete the file: the new key is created from the config, and every player is asked to trust it. ML-DSA-65 adds about 5.3 KB to the server's message in every login (a 1.9 KB public key and a 3.3 KB signature); Ed25519 about 0.1 KB. Packets after the login are not affected.
+`identity` is the signature algorithm with which the server proves who it is: `ml-dsa-65` (the default, quantum-resistant), `ed25519`, or `ml-dsa-65+ed25519`. With both, the server signs every login twice, and a client accepts the server only if both signatures are valid. ML-DSA-65 adds about 5.3 KB to the server's message in every login (a 1.9 KB public key and a 3.3 KB signature), Ed25519 about 0.1 KB. Packets after the login are not affected.
 
 Keep the files in `keys/` private. Replacing the key makes every client that pinned the old one ask its player to approve the new fingerprint.
 
