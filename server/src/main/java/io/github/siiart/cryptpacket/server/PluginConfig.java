@@ -1,5 +1,6 @@
 package io.github.siiart.cryptpacket.server;
 
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
 import io.github.siiart.cryptpacket.core.suite.NoiseNxSuite;
 import io.github.siiart.cryptpacket.core.suite.SuiteIds;
 import java.util.ArrayList;
@@ -12,19 +13,47 @@ import java.util.List;
  * @param suites suite ids offered to clients, in order of preference
  * @param requireEncryption disconnect clients that cannot negotiate encryption
  * @param showInServerList tell clients that ping the server that it supports CryptPacket
+ * @param identity the signature algorithms of the identity key; used when the key file is created
  */
-public record PluginConfig(List<String> suites, boolean requireEncryption, boolean showInServerList) {
+public record PluginConfig(List<String> suites, boolean requireEncryption, boolean showInServerList,
+        List<IdentityAlgorithm> identity) {
 
     public PluginConfig {
         suites = List.copyOf(suites);
+        identity = List.copyOf(identity);
+    }
+
+    public PluginConfig(List<String> suites, boolean requireEncryption, boolean showInServerList) {
+        this(suites, requireEncryption, showInServerList, IdentityAlgorithm.DEFAULT);
     }
 
     /** Validates raw values read from a configuration file; {@code null} means "not set". */
     public static PluginConfig of(Object suites, Object requireEncryption, Object showInServerList)
             throws ConfigException {
+        return of(suites, requireEncryption, showInServerList, null);
+    }
+
+    /** As above; {@code identity} is {@code ml-dsa-65}, {@code ed25519} or {@code ml-dsa-65+ed25519}. */
+    public static PluginConfig of(Object suites, Object requireEncryption, Object showInServerList, Object identity)
+            throws ConfigException {
         boolean require = readFlag("require-encryption", requireEncryption, false);
         boolean show = readFlag("show-in-server-list", showInServerList, true);
-        return new PluginConfig(readSuites(suites), require, show);
+        return new PluginConfig(readSuites(suites), require, show, readIdentity(identity));
+    }
+
+    private static List<IdentityAlgorithm> readIdentity(Object value) throws ConfigException {
+        if (value == null) {
+            return IdentityAlgorithm.DEFAULT;
+        }
+        try {
+            if (value instanceof String text) {
+                return IdentityAlgorithm.parse(text);
+            }
+        } catch (IllegalArgumentException e) {
+            throw new ConfigException("identity: " + e.getMessage()
+                    + " (use ml-dsa-65, ed25519 or ml-dsa-65+ed25519)");
+        }
+        throw new ConfigException("identity must be ml-dsa-65, ed25519 or ml-dsa-65+ed25519");
     }
 
     /**

@@ -29,7 +29,7 @@ public final class CryptPacketServer {
     /** Loads or creates the identity keys under {@code dataDirectory/keys}; throws if a configured suite is unknown. */
     public static CryptPacketServer create(PluginConfig config, Path dataDirectory) {
         SuiteRegistry registry = SuiteRegistry.defaults();
-        StaticKeyStore keys = new StaticKeyStore(dataDirectory.resolve("keys"));
+        StaticKeyStore keys = new StaticKeyStore(dataDirectory.resolve("keys"), config.identity());
         // Checks the configured suites once; each login then gets a negotiator without checking them again.
         Supplier<ServerNegotiator> negotiators = ServerNegotiator.factory(registry, config.suites(), keys);
         Map<String, String> fingerprints = new LinkedHashMap<>();

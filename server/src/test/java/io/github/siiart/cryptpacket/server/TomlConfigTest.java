@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
 import io.github.siiart.cryptpacket.core.suite.NoiseNxSuite;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -41,6 +42,18 @@ class TomlConfigTest {
         assertTrue(TomlConfig.parse("").showInServerList(), "configurations written before the setting existed");
         assertFalse(TomlConfig.parse("show-in-server-list = false").showInServerList());
         assertThrows(ConfigException.class, () -> TomlConfig.parse("show-in-server-list = \"no\""));
+    }
+
+    @Test
+    void readsTheIdentityAlgorithms() throws ConfigException {
+        assertEquals(List.of(IdentityAlgorithm.ML_DSA_65), TomlConfig.parse(TomlConfig.DEFAULT_TEXT).identity());
+        assertEquals(List.of(IdentityAlgorithm.ML_DSA_65), TomlConfig.parse("").identity(), "not set");
+        assertEquals(List.of(IdentityAlgorithm.ED25519), TomlConfig.parse("identity = \"ed25519\"").identity());
+        assertEquals(List.of(IdentityAlgorithm.ML_DSA_65, IdentityAlgorithm.ED25519),
+                TomlConfig.parse("identity = \"ed25519+ml-dsa-65\"").identity());
+        assertThrows(ConfigException.class, () -> TomlConfig.parse("identity = \"rsa\""));
+        assertThrows(ConfigException.class, () -> TomlConfig.parse("identity = 1"));
+        assertThrows(ConfigException.class, () -> TomlConfig.parse("identity = [\"ed25519\"]"));
     }
 
     @Test

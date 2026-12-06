@@ -22,6 +22,12 @@ public final class TomlConfig {
             # Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
             # Anyone who pings the server can then see that it runs CryptPacket, and its key fingerprint.
             show-in-server-list = true
+
+            # The signature keys with which the server proves its identity, one of: "ml-dsa-65" (secure against a
+            # quantum computer), "ed25519", or "ml-dsa-65+ed25519" (both must verify).
+            # Read only when keys/identity.key is created. To change it later, delete that file;
+            # every player is then asked to trust the new key.
+            identity = "ml-dsa-65"
             """.formatted(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.HYBRID_1024_ID);
 
     private TomlConfig() {
@@ -59,6 +65,7 @@ public final class TomlConfig {
         } catch (RuntimeException e) {
             throw new ConfigException("invalid TOML: " + e.getMessage(), e);
         }
-        return PluginConfig.of(toml.get("suites"), toml.get("require-encryption"), toml.get("show-in-server-list"));
+        return PluginConfig.of(toml.get("suites"), toml.get("require-encryption"), toml.get("show-in-server-list"),
+                toml.get("identity"));
     }
 }
