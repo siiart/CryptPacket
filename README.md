@@ -43,6 +43,8 @@ The mod needs Fabric Loader 0.20.1 or newer and Fabric API. Server plugins need 
 3. If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced. If a pinned server stops encrypting, the connection is refused too; "Join without encryption..." on that screen lets you in behind a warning, and after that you are not asked again until the server encrypts again.
 4. Optionally, open the settings with the "CryptPacket" button on the server list (or from Mod Menu, if you have it): turn encryption off, or choose which key exchanges to accept (X25519+ML-KEM-768, which servers use as standard, X25519, X25519+ML-KEM-1024). The server decides the cipher used and the priority order. A server that offers only suites you turned off is refused.
 
+In the server list, a server that supports CryptPacket has blue ping bars. Hover over them: the line below the ping time says "CryptPacket (verified)" if the server named a key you have saved for that address, and "CryptPacket (unverified)" otherwise. Neither is a guarantee, because anyone can copy a fingerprint into a ping; the key is checked when you join.
+
 Pins are stored in `config/cryptpacket/trust.json`.
 
 ## For server owners
@@ -60,9 +62,14 @@ suites:
 
 # Disconnect clients that do not support CryptPacket.
 require-encryption: false
+
+# Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
+show-in-server-list: true
 ```
 
-(Velocity uses `plugins/cryptpacket/config.toml` with the same two keys.)
+(Velocity uses `plugins/cryptpacket/config.toml` with the same three keys.)
+
+`show-in-server-list` adds the server's key fingerprint to the answer to every server list ping, so anyone who pings the server can see that it runs CryptPacket and recognise the same server under another address. The key can already be read by starting a login, but a ping makes it easy to scan for. Set it to `false` to keep the server out of it; players then see ordinary green bars.
 
 The PROXY protocol (HAProxy and other load balancers) can be enabled on Velocity, Paper and BungeeCord.
 
@@ -123,6 +130,9 @@ suites = ["noise-nxhfs-25519+mlkem768-chachapoly-sha256", "noise-nx-25519-chacha
 
 # Disconnect clients that do not support CryptPacket.
 require-encryption = false
+
+# Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
+show-in-server-list = true
 ```
 
 `/cryptpacket info` prints the fingerprints together with the current `require-encryption` value.
@@ -133,7 +143,7 @@ The plugin is compiled against Velocity API 3.5.1 with `--release 21`. It needs 
 
 `cryptpacket.admin` is granted to operators by default.
 
-Neither Bukkit nor Paper offers a hook into the login phase, so the plugin installs its own Netty handler at the head of every connection the server accepts. The handler holds back the handshake and login start packets, runs the negotiation with login plugin messages (Minecraft 1.13 and newer), and then hands the held packets to the server unchanged; the server never sees the negotiation. Status pings are passed through untouched. This reaches into the server's internals: the list of listening channels is found by its type, and a server version where that fails logs an error. If that happens, logins continue unencrypted, or are refused when `require-encryption` is `true`.
+Neither Bukkit nor Paper offers a hook into the login phase, so the plugin installs its own Netty handler at the head of every connection the server accepts. The handler holds back the handshake and login start packets, runs the negotiation with login plugin messages (Minecraft 1.13 and newer), and then hands the held packets to the server unchanged; the server never sees the negotiation. Status pings are passed through, and the answer gets the mark of `show-in-server-list`. This reaches into the server's internals: the list of listening channels is found by its type, and a server version where that fails logs an error. If that happens, logins continue unencrypted, or are refused when `require-encryption` is `true`.
 
 The jar needs Java 21 or newer. It is built against the Spigot 1.21 API and declares `api-version: 1.13`.
 
@@ -168,6 +178,13 @@ A pinned server that does not encrypt is refused. "Join without encryption..." o
 - Once that join succeeds, the server goes on the `plaintext` list in `trust.json` and is joined without asking. Remove the address from the list to be asked again.
 - The pin is kept. When the server offers CryptPacket again, it leaves the list: the same key is accepted, a different one needs approval.
 - The button is not shown when the trust data is unreadable or the connection had no server-list entry.
+
+### Server list
+
+A server whose ping carries the CryptPacket mark gets blue ping bars. Only the green of the game's bars is replaced, so the number of lit bars still shows the ping time, and a failed ping looks as before. The mark is `"cryptpacket":{"keys":[...]}` in the status response, which other clients ignore. The client colours the bars with copies of the game's sprites that it makes itself when the game loads its textures; no image of the game is included in the jar.
+
+- "(verified)": the ping names a key that is saved for the address typed in the server list. "(unverified)": it names none, or none that is saved.
+- Nothing is shown while CryptPacket is turned off in the settings, for a server that fails to answer, or when the saved keys cannot be read. A change in the settings applies to entries when they are refreshed.
 
 ### Settings
 

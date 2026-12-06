@@ -43,6 +43,8 @@ The mod needs Fabric Loader 0.20.1 or newer and Fabric API. Server plugins need 
 3. If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced. If a pinned server stops encrypting, the connection is refused too; "Join without encryption..." on that screen lets you in behind a warning, and after that you are not asked again until the server encrypts again.
 4. Optionally, open the settings with the "CryptPacket" button on the server list (or from Mod Menu, if you have it): turn encryption off, or choose which key exchanges to accept (X25519+ML-KEM-768, which servers use as standard, X25519, X25519+ML-KEM-1024). The server decides the cipher used and the priority order. A server that offers only suites you turned off is refused.
 
+In the server list, a server that supports CryptPacket has blue ping bars. Hover over them: the line below the ping time says "CryptPacket (verified)" if the server named a key you have saved for that address, and "CryptPacket (unverified)" otherwise. Neither is a guarantee, because anyone can copy a fingerprint into a ping; the key is checked when you join.
+
 Pins are stored in `config/cryptpacket/trust.json`.
 
 ## For server owners
@@ -60,9 +62,14 @@ suites:
 
 # Disconnect clients that do not support CryptPacket.
 require-encryption: false
+
+# Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
+show-in-server-list: true
 ```
 
-(Velocity uses `plugins/cryptpacket/config.toml` with the same two keys.)
+(Velocity uses `plugins/cryptpacket/config.toml` with the same three keys.)
+
+`show-in-server-list` adds the server's key fingerprint to the answer to every server list ping, so anyone who pings the server can see that it runs CryptPacket and recognise the same server under another address. Set it to `false` to keep the server out of it; players then see ordinary green bars.
 
 The PROXY protocol (HAProxy and other load balancers) can be enabled on Velocity, Paper and BungeeCord.
 
@@ -149,6 +156,8 @@ mod には Fabric Loader 0.20.1 以上と Fabric API が必要です。サーバ
 3. 後でサーバーが別の鍵を提示した場合は、接続を拒否します。切断画面の「Trust the new key...」から、確認を経て承認できます。サーバー管理者が告知した指紋の場合だけ承認してください。ピン留め済みのサーバーが暗号化しなくなった場合も接続を拒否します。それでも参加したい場合は、切断画面の「暗号化せずに参加…」（英語表示では「Join without encryption...」）を押し、警告を確認して参加します。一度参加すると、サーバーが再び暗号化するまで確認は表示されません。
 4. 必要に応じて、サーバー一覧の「CryptPacket」ボタン（Mod Menu があればそこからも）で設定を開けます。暗号化をオフにしたり、受け付ける鍵交換方式（サーバーが標準で使う X25519+ML-KEM-768、X25519、X25519+ML-KEM-1024）を選んだりできます。使用される暗号と優先順位は、サーバー側が決めます。オフにした方式しか提示しないサーバーには接続しません。
 
+サーバー一覧では、CryptPacket に対応したサーバーの ping のアンテナが青くなります。重ねると、ping 値の下に「CryptPacket (検証済み)」か「CryptPacket (未検証)」と出ます。検証済みは、そのアドレスに保存済みの鍵をサーバーが名乗っている場合です。どちらも保証ではなく（指紋は誰でも ping の応答に写せます）、鍵の確認は参加するときに行います。
+
 ピン留めした鍵は `config/cryptpacket/trust.json` に保存されます。
 
 ### サーバー管理者向け
@@ -166,9 +175,14 @@ suites:
 
 # CryptPacket 非対応のクライアントを切断する
 require-encryption: false
+
+# サーバー一覧の ping で、CryptPacket に対応していることをクライアントに知らせる（青いアンテナ）
+show-in-server-list: true
 ```
 
-（Velocity では `plugins/cryptpacket/config.toml` に同じ 2 項目を書きます。）
+（Velocity では `plugins/cryptpacket/config.toml` に同じ 3 項目を書きます。）
+
+`show-in-server-list` は、ping の応答にサーバーの鍵の指紋を入れます。そのため ping できる人なら誰でも、そのサーバーが CryptPacket を使っていることと、別のアドレスで公開した同じサーバーであることが分かります。知られたくない場合は `false` にしてください（プレイヤーには通常の緑のアンテナが表示されます）。
 
 Velocity・Paper・BungeeCord の PROXY protocol（HAProxy などのロードバランサー）と併用できます。
 
