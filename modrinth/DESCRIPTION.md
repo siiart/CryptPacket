@@ -125,6 +125,10 @@ New key files are readable only by their owner (mode `rw-------`; on Windows the
 
 Copyright (C) 2026 siiart. GPL-3.0-only.
 
+&nbsp;
+
+&nbsp;
+
 ---
 
 # 日本語
