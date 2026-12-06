@@ -10,20 +10,19 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** The server-side state every platform needs: the configuration, the identity keys and their fingerprints. */
 public final class CryptPacketServer {
 
     private final PluginConfig config;
-    private final SuiteRegistry registry;
-    private final StaticKeyStore keys;
+    private final Supplier<ServerNegotiator> negotiators;
     private final Map<String, String> fingerprints;
 
-    private CryptPacketServer(PluginConfig config, SuiteRegistry registry, StaticKeyStore keys,
+    private CryptPacketServer(PluginConfig config, Supplier<ServerNegotiator> negotiators,
             Map<String, String> fingerprints) {
         this.config = config;
-        this.registry = registry;
-        this.keys = keys;
+        this.negotiators = negotiators;
         this.fingerprints = fingerprints;
     }
 
@@ -31,13 +30,14 @@ public final class CryptPacketServer {
     public static CryptPacketServer create(PluginConfig config, Path dataDirectory) {
         SuiteRegistry registry = SuiteRegistry.defaults();
         StaticKeyStore keys = new StaticKeyStore(dataDirectory.resolve("keys"));
-        new ServerNegotiator(registry, config.suites(), keys);
+        // Checks the configured suites once; each login then gets a negotiator without checking them again.
+        Supplier<ServerNegotiator> negotiators = ServerNegotiator.factory(registry, config.suites(), keys);
         Map<String, String> fingerprints = new LinkedHashMap<>();
         for (String id : config.suites()) {
             HandshakeSuite suite = registry.find(id).orElseThrow();
             fingerprints.put(id, Fingerprint.of(keys.identityFor(suite).publicKey()));
         }
-        return new CryptPacketServer(config, registry, keys, Collections.unmodifiableMap(fingerprints));
+        return new CryptPacketServer(config, negotiators, Collections.unmodifiableMap(fingerprints));
     }
 
     public PluginConfig config() {
@@ -59,6 +59,6 @@ public final class CryptPacketServer {
 
     /** A negotiator for one login. */
     public ServerNegotiator newNegotiator() {
-        return new ServerNegotiator(registry, config.suites(), keys);
+        return negotiators.get();
     }
 }

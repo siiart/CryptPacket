@@ -9,6 +9,7 @@ import io.github.siiart.cryptpacket.core.suite.SuiteIds;
 import io.github.siiart.cryptpacket.core.suite.SuiteRegistry;
 import java.util.HashSet;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * Server side of the negotiation. One instance per connection; not thread-safe.
@@ -33,6 +34,27 @@ public final class ServerNegotiator {
     private HandshakeSuite.ServerSession session;
 
     public ServerNegotiator(SuiteRegistry registry, List<String> offered, IdentityProvider identities) {
+        this(registry, validated(registry, offered), identities, true);
+    }
+
+    private ServerNegotiator(SuiteRegistry registry, List<String> offered, IdentityProvider identities,
+            boolean validated) {
+        this.registry = registry;
+        this.offered = offered;
+        this.identities = identities;
+    }
+
+    /**
+     * A source of negotiators for one connection each. The suites are checked once, here, and not again for every
+     * connection; the same exceptions as the constructor's are thrown.
+     */
+    public static Supplier<ServerNegotiator> factory(SuiteRegistry registry, List<String> offered,
+            IdentityProvider identities) {
+        List<String> checked = validated(registry, offered);
+        return () -> new ServerNegotiator(registry, checked, identities, true);
+    }
+
+    private static List<String> validated(SuiteRegistry registry, List<String> offered) {
         if (offered.isEmpty() || offered.size() > MAX_OFFERED) {
             throw new IllegalArgumentException("offered suite count must be 1.." + MAX_OFFERED);
         }
@@ -45,9 +67,7 @@ public final class ServerNegotiator {
                 throw new IllegalArgumentException("unknown suite: " + id);
             }
         }
-        this.registry = registry;
-        this.offered = List.copyOf(offered);
-        this.identities = identities;
+        return List.copyOf(offered);
     }
 
     /** Payload of the first login query. */

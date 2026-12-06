@@ -17,6 +17,8 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -35,8 +37,13 @@ public final class FileTrustStore implements TrustStore, PlaintextChoices {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Object PROCESS_LOCK = new Object();
 
+    /** The parsed file with the timestamp and size it had when it was read. */
+    private record Snapshot(FileTime modified, long size, Content content) {
+    }
+
     private final Path file;
     private final String blocked;
+    private volatile Snapshot cached;
 
     private FileTrustStore(Path file, String blocked) {
         this.file = file;
@@ -59,7 +66,7 @@ public final class FileTrustStore implements TrustStore, PlaintextChoices {
     @Override
     public Optional<String> pinned(String serverId, String suiteId) {
         requireReadable();
-        return Optional.ofNullable(load(file).servers().getOrDefault(serverId, Map.of()).get(suiteId));
+        return Optional.ofNullable(current().servers().getOrDefault(serverId, Map.of()).get(suiteId));
     }
 
     @Override
@@ -78,7 +85,7 @@ public final class FileTrustStore implements TrustStore, PlaintextChoices {
     @Override
     public boolean trustsKey(String serverId, String fingerprint) {
         requireReadable();
-        return load(file).servers().getOrDefault(serverId, Map.of()).containsValue(fingerprint);
+        return current().servers().getOrDefault(serverId, Map.of()).containsValue(fingerprint);
     }
 
     @Override
@@ -95,13 +102,13 @@ public final class FileTrustStore implements TrustStore, PlaintextChoices {
     @Override
     public boolean expectsSecure(String serverId) {
         requireReadable();
-        return !load(file).servers().getOrDefault(serverId, Map.of()).isEmpty();
+        return !current().servers().getOrDefault(serverId, Map.of()).isEmpty();
     }
 
     @Override
     public boolean acceptsPlaintext(String serverId) {
         requireReadable();
-        return load(file).plaintext().contains(serverId);
+        return current().plaintext().contains(serverId);
     }
 
     @Override
@@ -135,12 +142,33 @@ public final class FileTrustStore implements TrustStore, PlaintextChoices {
                     boolean changed = change.apply(content);
                     if (changed) {
                         persist(content);
+                        cached = null;
                     }
                     return changed;
                 }
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    // The file is parsed again only when its timestamp or size differ from the last read, so a change made by
+    // another client sharing the file is still seen on the next call. Changes are always made on a fresh load().
+    private Content current() {
+        try {
+            BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
+            Snapshot snapshot = cached;
+            if (snapshot != null && snapshot.modified().equals(attributes.lastModifiedTime())
+                    && snapshot.size() == attributes.size()) {
+                return snapshot.content();
+            }
+            Content content = load(file);
+            cached = new Snapshot(attributes.lastModifiedTime(), attributes.size(), content);
+            return content;
+        } catch (IOException e) {
+            // A missing file reads as empty and an unreadable one fails closed, both inside load().
+            cached = null;
+            return load(file);
         }
     }
 

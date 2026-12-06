@@ -178,6 +178,33 @@ class FileTrustStoreTest {
     }
 
     @Test
+    void aFileRewrittenByAnotherProgramIsSeenEvenWhenTheSizeIsTheSame() throws IOException {
+        Path file = directory.resolve("trust.json");
+        FileTrustStore store = FileTrustStore.open(file);
+        store.pinIfAbsent("a:25565", "suite", "SHA256:aaaa");
+        assertEquals(Optional.of("SHA256:aaaa"), store.pinned("a:25565", "suite"));
+
+        String rewritten = Files.readString(file).replace("SHA256:aaaa", "SHA256:bbbb");
+        Files.writeString(file, rewritten);
+        Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(
+                Files.getLastModifiedTime(file).toMillis() + 5_000));
+
+        assertEquals(Optional.of("SHA256:bbbb"), store.pinned("a:25565", "suite"));
+    }
+
+    @Test
+    void aDeletedFileReadsAsEmptyAfterBeingCached() throws IOException {
+        Path file = directory.resolve("trust.json");
+        FileTrustStore store = FileTrustStore.open(file);
+        store.pinIfAbsent("a:25565", "suite", "SHA256:a");
+        assertTrue(store.expectsSecure("a:25565"));
+
+        Files.delete(file);
+
+        assertFalse(store.expectsSecure("a:25565"));
+    }
+
+    @Test
     void concurrentPinningStoresExactlyOneFingerprint() throws Exception {
         Path file = directory.resolve("trust.json");
         FileTrustStore store = FileTrustStore.open(file);

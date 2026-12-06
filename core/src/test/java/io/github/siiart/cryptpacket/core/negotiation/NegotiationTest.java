@@ -35,6 +35,22 @@ class NegotiationTest {
         return new ServerNegotiator(registry, offered, (HandshakeSuite suite) -> key);
     }
 
+    @Test
+    void theFactoryChecksTheSuitesOnceAndHandsOutIndependentNegotiators() throws HandshakeException {
+        assertThrows(IllegalArgumentException.class,
+                () -> ServerNegotiator.factory(registry, List.of("noise-nx-unknown"), s -> identity));
+        assertThrows(IllegalArgumentException.class, () -> ServerNegotiator.factory(registry, List.of(), s -> identity));
+
+        var factory = ServerNegotiator.factory(registry, List.of(SUITE_A), s -> identity);
+        ServerNegotiator first = factory.get();
+        ServerNegotiator second = factory.get();
+        assertTrue(first != second);
+        first.hello();
+        // Each has its own state: a second hello on the first would fail, on the second it is the first one.
+        assertThrows(HandshakeException.class, first::hello);
+        second.hello();
+    }
+
     private ClientNegotiator client(List<String> accepted, boolean tofu, TrustStore trust) {
         return new ClientNegotiator(registry, new ClientPolicy(accepted, tofu), trust, SERVER_ID);
     }
