@@ -24,11 +24,23 @@ final class PlaintextScreens {
     private static final int WIDTH = 200;
     private static final int HEIGHT = 20;
 
+    /** The disconnect screen that carries the button. */
+    private record Shown(Screen screen, Button button) {
+    }
+
     private static volatile ServerData refusedServer;
-    private static Screen shownOn;
-    private static Button button;
+    // Written from the render thread and from the thread that starts a connection (see release()).
+    private static volatile Shown shown;
 
     private PlaintextScreens() {
+    }
+
+    /**
+     * Lets go of the screen once the player has left it (joined a server, or went back to the menus), so a closed
+     * screen is not kept alive and the tick has nothing left to move.
+     */
+    static void release() {
+        shown = null;
     }
 
     /** Called when such a connection is refused. Without the server-list entry there is nothing to reconnect with. */
@@ -41,27 +53,33 @@ final class PlaintextScreens {
 
     /** Adds the button when this disconnect screen belongs to such a refusal; true if the screen has it. */
     static boolean attach(Minecraft client, Screen screen, ClientRuntime runtime) {
-        if (screen != shownOn) {
+        Shown current = shown;
+        if (current == null || current.screen != screen) {
             Optional<String> offered = runtime.plaintext().takeOffer();
             if (offered.isEmpty()) {
                 return false;
             }
-            shownOn = screen;
-            button = create(client, screen, runtime, offered.get(), refusedServer);
+            current = new Shown(screen, create(client, screen, runtime, offered.get(), refusedServer));
+            shown = current;
         }
-        if (!McCompat.widgets(screen).contains(button)) {
-            McCompat.widgets(screen).add(button);
+        if (!McCompat.widgets(screen).contains(current.button)) {
+            McCompat.widgets(screen).add(current.button);
         }
-        reposition();
+        place(current);
         return true;
     }
 
     // Resizing the window does not rebuild the disconnect screen.
     static void reposition() {
-        if (shownOn != null) {
-            button.setX(shownOn.width / 2 - WIDTH / 2);
-            button.setY(shownOn.height - 30);
+        Shown current = shown;
+        if (current != null) {
+            place(current);
         }
+    }
+
+    private static void place(Shown current) {
+        current.button.setX(current.screen.width / 2 - WIDTH / 2);
+        current.button.setY(current.screen.height - 30);
     }
 
     private static Button create(Minecraft client, Screen screen, ClientRuntime runtime, String serverId,

@@ -80,6 +80,8 @@ public final class CryptPacketClient {
         CommonListenerAccessor access = (CommonListenerAccessor) (Object) handler;
         if (!refuseIfNeeded(access.cryptpacket$connection(), access.cryptpacket$serverData())) {
             rememberPlaintextJoin(access.cryptpacket$connection(), access.cryptpacket$serverData());
+            // The login succeeded, so the disconnect screen of an earlier attempt is gone for good.
+            ApprovalScreens.release();
         }
     }
 

@@ -48,9 +48,18 @@ final class ApprovalScreens {
 
     private static volatile String refusedId;
     private static volatile ServerData refusedServer;
-    private static Offer current;
+    private static volatile Offer current;
 
     private ApprovalScreens() {
+    }
+
+    /**
+     * Lets go of the disconnect screens once the player has left them (joined a server, or went back to the menus):
+     * a closed screen is not kept alive, and the tick has nothing left to move or count down.
+     */
+    static void release() {
+        current = null;
+        PlaintextScreens.release();
     }
 
     /** Remembers the server-list entry of a refused connection, so reconnecting uses exactly the same address. */
@@ -66,6 +75,10 @@ final class ApprovalScreens {
                 || screen instanceof TitleScreen) {
             runtime.plaintext().revoke();
             runtime.transfers().forget();
+        }
+        if (screen instanceof JoinMultiplayerScreen || screen instanceof TitleScreen) {
+            release();
+            return;
         }
         if (!(screen instanceof DisconnectedScreen)) {
             cancelCountdown(screen);
