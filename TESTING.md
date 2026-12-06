@@ -43,7 +43,7 @@ Example: verify the 1.21.x jar on Minecraft 1.21.8. First build a verification j
 
 ```powershell
 gradle :fabric:mc-1.21:remapJar -PwithHarness=true
-Copy-Item fabric/mc-1.21/build/libs/cryptpacket-fabric-0.1.0+1.21.jar $env:TEMP/cryptpacket-verify.jar
+Copy-Item fabric/mc-1.21/build/libs/cryptpacket-fabric-1.0.0+1.21.jar $env:TEMP/cryptpacket-verify.jar
 powershell -File integration/verify-fabric.ps1 -Project :fabric:mc-1.21 -McVersion 1.21.8 -Task runProductionClient -GradleArgs "-PprodJar=$env:TEMP/cryptpacket-verify.jar"
 ```
 

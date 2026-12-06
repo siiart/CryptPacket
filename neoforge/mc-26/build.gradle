@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'io.github.siiart.cryptpacket'
-version = '0.1.0+26'
+version = '1.0.0+26'
 
 base {
 	archivesName = 'cryptpacket-neoforge'

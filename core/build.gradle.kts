@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "io.github.siiart.cryptpacket"
-version = "0.1.0"
+version = "1.0.0"
 
 java {
     toolchain {

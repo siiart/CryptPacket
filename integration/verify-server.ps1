@@ -225,7 +225,7 @@ try {
         $env:FABRIC_CONFIG_DIR = Join-Path $work "config"
     }
     else {
-        $jar = if ($Target -eq "paper") { "bukkit\build\libs\cryptpacket-bukkit-0.1.0.jar" } else { "bungee\build\libs\cryptpacket-bungee-0.1.0.jar" }
+        $jar = if ($Target -eq "paper") { "bukkit\build\libs\cryptpacket-bukkit-1.0.0.jar" } else { "bungee\build\libs\cryptpacket-bungee-1.0.0.jar" }
         Copy-Item (Join-Path $root $jar) (Join-Path $work "plugins")
         $key = if ($Target -eq "paper") { "PAPER_PLUGINS_DIR" } else { "BUNGEE_PLUGINS_DIR" }
         Set-Item "env:$key" (Join-Path $work "plugins")

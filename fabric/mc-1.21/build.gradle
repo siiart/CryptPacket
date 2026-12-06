@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'io.github.siiart.cryptpacket'
-version = '0.1.0+1.21'
+version = '1.0.0+1.21'
 
 // Compile against the oldest supported version (1.21); -Pmc=<version> only selects the runtime to launch.
 def fabricApi = [
