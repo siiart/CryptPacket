@@ -30,12 +30,12 @@ Players without the mod can still join, unless the server turns on `require-encr
 | --- | --- | --- |
 | Player's game, Fabric server | `cryptpacket-fabric-<version>+1.21.jar` (Minecraft 1.21 - 1.21.11, Java 21+) | Fabric |
 | Player's game, Fabric server | `cryptpacket-fabric-<version>+26.jar` (Minecraft 26.1 - 26.3, Java 25+) | Fabric |
-| Player's game, NeoForge server | `cryptpacket-neoforge-<version>+1.21.jar` (Minecraft 1.21 - 1.21.10, Java 21+) | NeoForge |
+| Player's game, NeoForge server | `cryptpacket-neoforge-<version>+1.21.jar` (Minecraft 1.21 - 1.21.11, Java 21+) | NeoForge |
 | Paper, Spigot, Bukkit, Folia | `cryptpacket-bukkit-<version>.jar` | Paper / Spigot / Folia |
 | Velocity proxy | `cryptpacket-velocity-<version>.jar` | Velocity |
 | BungeeCord proxy | `cryptpacket-bungee-<version>.jar` | BungeeCord |
 
-The mod needs Fabric Loader 0.20.1 or newer and Fabric API. The same jar serves on a dedicated Fabric server. The NeoForge jar needs NeoForge 21.0 or newer (21.0 - 21.10) and no other mod; it too serves on a dedicated server. Server plugins need Java 21 or newer. Install the plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
+The mod needs Fabric Loader 0.20.1 or newer and Fabric API. The same jar serves on a dedicated Fabric server. The NeoForge jar needs NeoForge 21.0 - 21.11 and no other mod; it too serves on a dedicated server. Server plugins need Java 21 or newer. Install the plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
 
 ## For players
 
@@ -169,9 +169,9 @@ The jar is the same as the client's. On a dedicated server the mod puts the same
 
 ## NeoForge
 
-The NeoForge jar covers NeoForge 21.0 - 21.10 (Minecraft 1.21 - 1.21.10) on the client and on a dedicated server. It shares the code of the Fabric client and of the Fabric server side; only the entry points and a few Mixins differ, because NeoForge has no API for the messages of the login phase. It needs no other mod, and the libraries are copied into the jar. The server side is the same as the [Fabric server](#fabric-server): `config/cryptpacket/server.toml`, the keys in `config/cryptpacket/keys/`, the stop when encryption is, or may be, required and cannot be offered.
+The NeoForge jar covers NeoForge 21.0 - 21.11 (Minecraft 1.21 - 1.21.11) on the client and on a dedicated server. It shares the code of the Fabric client and of the Fabric server side; only the entry points and a few Mixins differ, because NeoForge has no API for the messages of the login phase. It needs no other mod, and the libraries are copied into the jar. The server side is the same as the [Fabric server](#fabric-server): `config/cryptpacket/server.toml`, the keys in `config/cryptpacket/keys/`, the stop when encryption is, or may be, required and cannot be offered.
 
-NeoForge shows the game's own class names at run time, which Fabric hides, so the jar is not a single file for every Minecraft release: 21.11 (Minecraft 1.21.11) renamed classes the mod uses and needs a jar of its own, and NeoForge for Minecraft 26.x does not have one yet. Forge is not supported. See [TESTING.md](TESTING.md) for what has been run.
+NeoForge runs the game with the names of the Minecraft version, which Fabric hides, so the code avoids the classes and methods that were renamed inside 1.21.x (the name class is ResourceLocation, then Identifier from 1.21.11). NeoForge for Minecraft 26.x does not have a jar yet. Forge is not supported. See [TESTING.md](TESTING.md) for what has been run.
 
 ## Fabric client
 

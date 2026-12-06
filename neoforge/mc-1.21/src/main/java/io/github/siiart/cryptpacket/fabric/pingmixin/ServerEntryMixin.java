@@ -10,7 +10,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -27,8 +26,6 @@ abstract class ServerEntryMixin {
     @Final
     private ServerData serverData;
     @Shadow
-    private ResourceLocation statusIcon;
-    @Shadow
     private Component statusIconTooltip;
     @Unique
     private List<Component> cryptpacket$lines;
@@ -42,7 +39,7 @@ abstract class ServerEntryMixin {
             return;
         }
         // The blue copies of the vanilla sprites are made by assets/minecraft/atlases/gui.json.
-        statusIcon = ResourceLocation.withDefaultNamespace("gui/sprites/" + statusIcon.getPath() + "_cryptpacket");
+        McCompat.blueStatusIcon(this);
         cryptpacket$lines = List.of(statusIconTooltip, note);
         statusIconTooltip = statusIconTooltip.copy().append("\n").append(note);
     }

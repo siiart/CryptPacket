@@ -10,7 +10,7 @@ The end-to-end runs use Docker with a fake session server. "Earlier builds only"
 | --- | --- | --- |
 | Fabric client | 26.3 and 1.21.8 (development client, part of the checks) | the other releases from 1.21 to 1.21.11 and from 26.1 to 26.2; release jars in a production-like runtime |
 | Server plugins | Paper 1.21.8, BungeeCord (also in online mode), Velocity 4.3.1, the Fabric mod on a Fabric server (1.21.8, 26.3) | Folia, Spigot and Purpur 1.21.8; Velocity 3.4.0 |
-| NeoForge mod (client and server) | 21.8: development client and server, and the jar on a production server and in a client's `mods` | |
+| NeoForge mod (client and server) | 21.8 and 21.11: development client and server; 21.8 also with the jar on a production server and in a client's `mods`, and 21.11 with the jar in a client's `mods` | |
 | Connection options | | PROXY protocol v1 and v2; TCP Fast Open on Velocity |
 
 ### Not verified
@@ -18,7 +18,7 @@ The end-to-end runs use Docker with a fake session server. "Earlier builds only"
 - Real Mojang authentication.
 - Launchers such as the official launcher or Prism.
 - Coexistence with other mods.
-- NeoForge: only 21.8 was run. The other releases from 21.0 to 21.10 were only compiled against, and the Mixin targets, the settings screen, the server list marks and the approval screens were not run there. 21.11 and 26.x are not covered.
+- NeoForge: only 21.8 and 21.11 were run. The other releases from 21.0 to 21.10 were only compiled against, and the settings screen, the server list marks and the approval screens were not run on any release. 26.x is not covered.
 - Server plugins on Minecraft versions other than 1.21.8 (the login messages exist since 1.13, but nothing older than 1.21 was run).
 - Bukkit forks other than Paper, Spigot, Folia and Purpur, and BungeeCord forks.
 - IPv6 over a network; only the loopback address was used.

@@ -25,7 +25,8 @@ abstract class LoginMixin {
 
     @Inject(method = "handleCustomQuery", at = @At("HEAD"), cancellable = true)
     private void cryptpacket$answer(ClientboundCustomQueryPacket packet, CallbackInfo ci) {
-        if (!(packet.payload() instanceof RetainedQuery query)) {
+        RetainedQuery query = RetainedQuery.of(packet.payload());
+        if (query == null) {
             return;
         }
         ClientHandshakePacketListenerImpl self = (ClientHandshakePacketListenerImpl) (Object) this;

@@ -12,14 +12,13 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 
 /** The only code that differs between Minecraft families, as in the Fabric modules (see the sibling module). */
 public final class McCompat {
 
-    public static final ResourceLocation HELLO = ResourceLocation.fromNamespaceAndPath("cryptpacket", "hello");
-    public static final ResourceLocation HANDSHAKE =
-            ResourceLocation.fromNamespaceAndPath("cryptpacket", "handshake");
+    // As text: the game's class for a name is ResourceLocation, or Identifier from Minecraft 1.21.11.
+    public static final String HELLO = "cryptpacket:hello";
+    public static final String HANDSHAKE = "cryptpacket:handshake";
 
     // One method under two names (renderComponentTooltip, then setComponentTooltipForNextFrame from 1.21.6).
     // NeoForge runs the game with the names of the Minecraft version, which Fabric's stable names hide.
@@ -55,6 +54,24 @@ public final class McCompat {
 
     public static void showScreen(Minecraft client, Screen screen) {
         client.setScreen(screen);
+    }
+
+    /**
+     * Replaces the status icon of a server list entry with its blue copy. The icon is a ResourceLocation, or an
+     * Identifier from Minecraft 1.21.11, so the field and the methods are reached by name.
+     */
+    public static void blueStatusIcon(Object entry) {
+        try {
+            java.lang.reflect.Field field = entry.getClass().getDeclaredField("statusIcon");
+            field.setAccessible(true);
+            Object icon = field.get(entry);
+            Class<?> type = icon.getClass();
+            String path = (String) type.getMethod("getPath").invoke(icon);
+            field.set(entry, type.getMethod("withDefaultNamespace", String.class)
+                    .invoke(null, "gui/sprites/" + path + "_cryptpacket"));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** The widgets of a screen, to look in and to add to (the Fabric API offers the same with its own list). */

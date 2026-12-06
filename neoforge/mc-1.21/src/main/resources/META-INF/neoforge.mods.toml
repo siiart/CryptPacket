@@ -24,13 +24,13 @@ config = "cryptpacket.ping.mixins.json"
 [[dependencies.cryptpacket]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.0,21.11)"
+versionRange = "[21.0,21.12)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.cryptpacket]]
 modId = "minecraft"
 type = "required"
-versionRange = "[1.21,1.21.11)"
+versionRange = "[1.21,1.22)"
 ordering = "NONE"
 side = "BOTH"
