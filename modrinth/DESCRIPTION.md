@@ -35,13 +35,13 @@ Players without the mod can still join, unless the server turns on `require-encr
 | NeoForge | 1.21 - 1.21.11 | 21+ | `cryptpacket-neoforge-<version>+1.21.jar` | NeoForge 21.0 - 21.11 |
 | NeoForge | 26.1 - 26.3 | 25+ | `cryptpacket-neoforge-<version>+26.jar` | NeoForge 26.1 - 26.3 |
 
-**Server plugins** (Java 21+):
+**Server plugins:**
 
-| Server | File |
-| --- | --- |
-| Bukkit servers (Paper, Spigot, Folia) | `cryptpacket-bukkit-<version>.jar` |
-| Velocity | `cryptpacket-velocity-<version>.jar` |
-| BungeeCord | `cryptpacket-bungee-<version>.jar` |
+| Server | Minecraft | Java | File |
+| --- | --- | --- | --- |
+| Bukkit servers (Paper, Spigot, Folia) | 1.17 - 26.3 | 17+ | `cryptpacket-bukkit-<version>.jar` |
+| Velocity | Players on 1.13+ | 21+ | `cryptpacket-velocity-<version>.jar` |
+| BungeeCord, Waterfall | Players on 1.13+ | 21+ | `cryptpacket-bungee-<version>.jar` |
 
 Install a plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
 
@@ -162,13 +162,13 @@ RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化よ
 | NeoForge | 1.21〜1.21.11 | 21 以上 | `cryptpacket-neoforge-<version>+1.21.jar` | NeoForge 21.0〜21.11 |
 | NeoForge | 26.1〜26.3 | 25 以上 | `cryptpacket-neoforge-<version>+26.jar` | NeoForge 26.1〜26.3 |
 
-**サーバープラグイン**（Java 21 以上）:
+**サーバープラグイン**:
 
-| サーバー | ファイル |
-| --- | --- |
-| Bukkit 系サーバー（Paper、Spigot、Folia） | `cryptpacket-bukkit-<version>.jar` |
-| Velocity | `cryptpacket-velocity-<version>.jar` |
-| BungeeCord | `cryptpacket-bungee-<version>.jar` |
+| サーバー | Minecraft | Java | ファイル |
+| --- | --- | --- | --- |
+| Bukkit 系サーバー（Paper、Spigot、Folia） | 1.17 〜 26.3 | 17 以上 | `cryptpacket-bukkit-<version>.jar` |
+| Velocity | 1.13 以降のプレイヤー | 21 以上 | `cryptpacket-velocity-<version>.jar` |
+| BungeeCord、Waterfall | 1.13 以降のプレイヤー | 21 以上 | `cryptpacket-bungee-<version>.jar` |
 
 プラグインは、プレイヤーが接続する先のサーバーかプロキシに入れてください。プロキシからしか接続されないバックエンドサーバーには入れないでください。
 

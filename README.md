@@ -35,13 +35,13 @@ Players without the mod can still join, unless the server turns on `require-encr
 | NeoForge | 1.21 - 1.21.11 | 21+ | `cryptpacket-neoforge-<version>+1.21.jar` | NeoForge 21.0 - 21.11 |
 | NeoForge | 26.1 - 26.3 | 25+ | `cryptpacket-neoforge-<version>+26.jar` | NeoForge 26.1 - 26.3 |
 
-**Server plugins** (Java 21+):
+**Server plugins:**
 
-| Server | File |
-| --- | --- |
-| Bukkit servers (Paper, Spigot, Folia) | `cryptpacket-bukkit-<version>.jar` |
-| Velocity | `cryptpacket-velocity-<version>.jar` |
-| BungeeCord | `cryptpacket-bungee-<version>.jar` |
+| Server | Minecraft | Java | File |
+| --- | --- | --- | --- |
+| Bukkit servers (Paper, Spigot, Folia) | 1.17 - 26.3 | 17+ | `cryptpacket-bukkit-<version>.jar` |
+| Velocity | Players on 1.13+ | 21+ | `cryptpacket-velocity-<version>.jar` |
+| BungeeCord, Waterfall | Players on 1.13+ | 21+ | `cryptpacket-bungee-<version>.jar` |
 
 Install a plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
 
@@ -157,7 +157,7 @@ For Paper, Spigot, Folia, Purpur and other Bukkit-based servers. `cryptpacket.ad
 
 Neither Bukkit nor Paper offers a hook into the login phase, so the plugin installs its own Netty handler at the head of every connection the server accepts. The handler holds back the handshake and login start packets, runs the negotiation with login plugin messages (Minecraft 1.13 and newer), and then hands the held packets to the server unchanged; the server never sees the negotiation. Status pings are passed through, and the answer gets the mark of `show-in-server-list`. This reaches into the server's internals: the list of listening channels is found by its type, and a server version where that fails logs an error. If that happens, logins continue unencrypted, or are refused when `require-encryption` is `true`.
 
-The jar needs Java 21 or newer. It is built against the Spigot 1.21 API and declares `api-version: 1.13`.
+The jar needs Java 17 or newer (it is compiled with `--release 17`). It is built against the Spigot 1.21 API and declares `api-version: 1.13`. Servers older than 1.17 run on Java 8 or 11 and cannot load it. It was run on Paper 1.17.1, 1.18.2, 1.19, 1.19.2, 1.19.4, 1.20.4, 1.21.8 and 26.3 (Java 17 for the first six, 21 and 25 for the others).
 
 **Behind a proxy**: do not install the plugin on a backend server that only the proxy connects to, and never set `require-encryption: true` there. The proxy cannot negotiate encryption with a backend (it answers the query with "not understood"), so every player would be refused. Install it on the proxy, or on a server players connect to directly.
 
