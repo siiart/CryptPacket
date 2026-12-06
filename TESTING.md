@@ -8,16 +8,15 @@ The end-to-end runs use Docker with a fake session server. "Earlier builds only"
 
 | | Run with the latest code | Run with earlier builds only |
 | --- | --- | --- |
-| Fabric client | 26.3 and 1.21.8 (development client, part of the checks) | the other releases from 1.21 to 1.21.11 and from 26.1 to 26.2; release jars in a production-like runtime |
+| Fabric client | 26.3 and 1.21.8 (development client, part of the checks); 1.21.11 (release jar in a client with many other mods, started from a third-party launcher such as Modrinth App or Prism, with a real Mojang login, against Velocity) | the other releases from 1.21 to 1.21.11 and from 26.1 to 26.2; release jars in a production-like runtime |
 | Server plugins | Paper 1.17.1, 1.18.2, 1.19, 1.19.2, 1.19.4, 1.20.4 (the Bukkit plugin on Java 17, `PAPER_IMAGE=java17`), 1.21.8 and 26.3, BungeeCord (also in online mode), Waterfall 1.21 build 615 (with PROXY protocol on), Velocity 4.3.1, the Fabric mod on a Fabric server (1.21.8, 26.3) | Folia, Spigot and Purpur 1.21.8; Velocity 3.4.0 |
 | NeoForge mod (client and server) | 26.1 (26.1.0 and 26.1.2), 26.2, 26.3 and 21.8: development client and server, with the approval screens and the server list marks (the settings screen on 26.3 and 21.8 only); 21.11: development client and server; 21.8 also with the jar on a production server and in a client's `mods`, and 21.11 with the jar in a client's `mods` | |
 | Connection options | | PROXY protocol v1 and v2; TCP Fast Open on Velocity |
 
 ### Not verified
 
-- Real Mojang authentication.
-- Launchers such as the official launcher or Prism.
-- Coexistence with other mods.
+- The official Minecraft launcher.
+- Coexistence with other mods: only one everyday Fabric 1.21.11 client with many mods (including ViaFabricPlus) was tried, against a Velocity server. It joined and encrypted, and the server list tooltip and the settings button were adjusted to share the screen with the other mods' ones. Other mod combinations, NeoForge and 26.x were not tried.
 - NeoForge: only 21.8, 21.11 and the 26.x releases 26.1.0, 26.1.2, 26.2 and 26.3 were run. The other releases from 21.0 to 21.10 and 26.1.1 were only compiled against. The settings screen was run on 21.8 and 26.3 only; the approval screens and the server list marks on 21.8 and 26.1 to 26.3; the Mods screen on 26.1.0, 26.1.2 and 26.3; the F3 line on 26.3 only. The `+26` jar itself was not run in a production runtime (only the development client and server).
 - The Bukkit plugin on versions between the tested ones (for example 1.19.3, 1.20.1, 1.20.6, 1.21.1), and on Java 17 with Spigot, Folia or Purpur. Velocity and BungeeCord with players older than 1.21.8 (the login messages exist since 1.13).
 - Bukkit forks other than Paper, Spigot, Folia and Purpur, and BungeeCord forks other than Waterfall.

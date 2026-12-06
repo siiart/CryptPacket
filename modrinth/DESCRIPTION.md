@@ -57,6 +57,12 @@ In the server list, a server that supports CryptPacket has blue ping bars. Hover
 
 Pins are stored in `config/cryptpacket/trust.json`.
 
+![f3](https://cdn.modrinth.com/data/cached_images/78b462cf9affdeed881609ce42668ce6344cdc65.png)
+
+![server list](https://cdn.modrinth.com/data/cached_images/b1c980598ac85e18c4d1c2f4f9d1b0a72202fe10_0.webp)
+
+![settings](https://cdn.modrinth.com/data/cached_images/36fae90037e43ccc92a8acb01d74d5a22394d756.png)
+
 ## For server owners
 
 1. Put the jar in `plugins` (a plugin) or in `mods` (a Fabric or NeoForge server; Fabric also needs Fabric API), and start the server.
@@ -191,6 +197,12 @@ RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化よ
 サーバー一覧では、CryptPacket に対応したサーバーの ping のアンテナが青くなります。重ねると、ping 値の下に「CryptPacket (検証済み)」か「CryptPacket (未検証)」と出ます。検証済みは、そのアドレスに保存済みの鍵をサーバーが名乗っている場合です。どちらも保証ではなく（指紋は誰でも ping の応答に写せます）、鍵の確認は参加するときに行います。
 
 ピン留めした鍵は `config/cryptpacket/trust.json` に保存されます。
+
+![f3](https://cdn.modrinth.com/data/cached_images/78b462cf9affdeed881609ce42668ce6344cdc65.png)
+
+![server list](https://cdn.modrinth.com/data/cached_images/b1c980598ac85e18c4d1c2f4f9d1b0a72202fe10_0.webp)
+
+![settings](https://cdn.modrinth.com/data/cached_images/36fae90037e43ccc92a8acb01d74d5a22394d756.png)
 
 ## サーバー管理者向け
 
