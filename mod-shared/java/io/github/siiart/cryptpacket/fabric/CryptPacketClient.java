@@ -54,7 +54,7 @@ public final class CryptPacketClient {
 
     /** A login begins: called when the handshake listener of a connection is created. */
     public static void loginInit(ClientHandshakePacketListenerImpl handler) {
-        Channel channel = channelOf(((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection());
+        Channel channel = awaitChannel(((HandshakeListenerAccessor) (Object) handler).cryptpacket$connection());
         ConnectionSwitch.decide(channel, runtime.config().enabled());
         runtime.transfers().begin(channel);
         runtime.plaintext().begin(serverId(handler), channel);
@@ -239,6 +239,26 @@ public final class CryptPacketClient {
 
     private static boolean isLocal(Connection connection) {
         return LocalPeer.isLocal(channelOf(connection).remoteAddress());
+    }
+
+    // The game stores the channel when the event loop reports the connection as active, which can be a moment after
+    // the thread that connects has been released (observed: a reconnect right after approving a key).
+    private static Channel awaitChannel(Connection connection) {
+        long deadline = System.nanoTime() + 5_000_000_000L;
+        Channel channel = channelOf(connection);
+        while (channel == null && System.nanoTime() < deadline) {
+            try {
+                Thread.sleep(1);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            channel = channelOf(connection);
+        }
+        if (channel == null) {
+            throw new IllegalStateException("the connection has no channel");
+        }
+        return channel;
     }
 
     private static Channel channelOf(Connection connection) {
