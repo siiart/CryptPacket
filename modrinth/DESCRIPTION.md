@@ -70,7 +70,7 @@ suites:
   - noise-nx-25519-chachapoly-sha256
   - noise-nxhfs-25519+mlkem1024-chachapoly-sha256  # used if a player turned the two above off
 
-# How the server proves its identity: ml-dsa-65, ed25519, or ml-dsa-65+ed25519 (both must verify).
+# Signature algorithm of the server's identity: ml-dsa-65, ed25519, or ml-dsa-65+ed25519.
 # Read only when keys/identity.key is created; if the file exists, its keys are kept (with a warning).
 # To switch: delete keys/identity.key and restart. Every player is then asked to approve the new key.
 identity: ml-dsa-65
@@ -84,13 +84,13 @@ show-in-server-list: true
 
 (Velocity uses `plugins/cryptpacket/config.toml` and a Fabric or NeoForge server `config/cryptpacket/server.toml`, with the same four keys.)
 
-`show-in-server-list` adds the server's key fingerprint to the answer to every server list ping, so anyone who pings the server can see that it runs CryptPacket and recognise the same server under another address. Set it to `false` to keep the server out of it; players then see ordinary green bars.
-
-The PROXY protocol (HAProxy and other load balancers) can be enabled on Velocity, Paper and BungeeCord.
+`identity` is read only when `keys/identity.key` does not exist yet and is created; the file then keeps its own algorithms. A config that asks for other algorithms than the file holds is ignored: the server logs a warning and keeps using the file's key, so the fingerprint players pinned does not change. To switch, delete the file: the new key is created from the config, and every player is asked to trust it. ML-DSA-65 adds about 5.3 KB to the server's message in every login (a 1.9 KB public key and a 3.3 KB signature); Ed25519 about 0.1 KB. Packets after the login are not affected.
 
 Keep the files in `keys/` private. Replacing the key makes every client that pinned the old one ask its player to approve the new fingerprint.
 
-`identity` is read only when `keys/identity.key` does not exist yet and is created; the file then keeps its own algorithms. A config that asks for other algorithms than the file holds is ignored: the server logs a warning and keeps using the file's key, so the fingerprint players pinned does not change. To switch, delete the file: the new key is created from the config, and every player is asked to trust it. ML-DSA-65 adds about 5.3 KB to the server's message in every login (a 1.9 KB public key and a 3.3 KB signature); Ed25519 about 0.1 KB. Packets after the login are not affected.
+`show-in-server-list` adds the server's key fingerprint to the answer to every server list ping, so anyone who pings the server can see that it runs CryptPacket and recognise the same server under another address. Set it to `false` to keep the server out of it; players then see ordinary green bars.
+
+The PROXY protocol (HAProxy and other load balancers) can be enabled on Velocity, Paper and BungeeCord.
 
 ## Server configuration
 
@@ -205,9 +205,9 @@ suites:
   - noise-nx-25519-chachapoly-sha256
   - noise-nxhfs-25519+mlkem1024-chachapoly-sha256  # 上の 2 つをオフにしたプレイヤーが使う
 
-# 署名に使用するアルゴリズム: ml-dsa-65、ed25519、ml-dsa-65+ed25519
+# 署名に使用する方式: ml-dsa-65、ed25519、ml-dsa-65+ed25519
 # keys/identity.key を作るときだけ読まれます。ファイルがあるときは、その中の鍵を使い続けます（警告を出します）
-# 方式を変えるには、keys/identity.key を削除して再起動します。すべてのプレイヤーに新しい鍵の承認が求められます
+# 方式を切り替えるには、keys/identity.key を削除して再起動してください。すべてのプレイヤーに新しい鍵の承認が求められます
 identity: ml-dsa-65
 
 # CryptPacket 非対応のクライアントを切断する
@@ -219,13 +219,13 @@ show-in-server-list: true
 
 （Velocity では `plugins/cryptpacket/config.toml`、Fabric サーバーと NeoForge サーバーでは `config/cryptpacket/server.toml` に同じ 4 項目を書きます。）
 
-`show-in-server-list` は、ping の応答にサーバーの鍵の指紋を入れます。そのため ping できる人なら誰でも、そのサーバーが CryptPacket を使っていることと、別のアドレスで公開した同じサーバーであることが分かります。知られたくない場合は `false` にしてください（プレイヤーには通常の緑のアンテナが表示されます）。
-
-Velocity・Paper・BungeeCord の PROXY protocol（HAProxy などのロードバランサー）と併用できます。
+`identity` は、`keys/identity.key` がまだなくて新しく作るときだけ読まれます。ファイルができたあとは、ファイルの中の署名方式が使われます。設定がファイルの中身と違う署名方式を求めている場合は、設定を無視して警告をログに出し、ファイルの鍵を使い続けます。プレイヤーがピン留めした指紋は変わりません。署名方式を変えるには、ファイルを削除してください。設定に沿って新しい鍵が作られ、すべてのプレイヤーに信頼の確認が出ます。ML-DSA-65 では、ログインのたびにサーバーのメッセージが約 5.3 KB（公開鍵 1.9 KB、署名 3.3 KB）増えます。Ed25519 では約 0.1 KB です。ログイン後のパケットには影響しません。
 
 `keys/` の中のファイルは公開しないでください。鍵を入れ替えると、以前の鍵をピン留めしたクライアントでは、プレイヤーが新しい指紋を承認するまで接続できません。
 
-`identity` は、`keys/identity.key` がまだなくて新しく作るときだけ読まれます。ファイルができたあとは、ファイルの中の方式が使われます。設定がファイルの中身と違う方式を求めている場合は、設定を無視して警告をログに出し、ファイルの鍵を使い続けます。プレイヤーがピン留めした指紋は変わりません。方式を変えるには、ファイルを削除してください。設定に沿って新しい鍵が作られ、すべてのプレイヤーに信頼の確認が出ます。ML-DSA-65 では、ログインのたびにサーバーのメッセージが約 5.3 KB（公開鍵 1.9 KB、署名 3.3 KB）増えます。Ed25519 では約 0.1 KB です。ログイン後のパケットには影響しません。
+`show-in-server-list` は、ping の応答にサーバーの鍵の指紋を入れます。そのため ping できる人なら誰でも、そのサーバーが CryptPacket を使っていることと、別のアドレスで公開した同じサーバーであることが分かります。知られたくない場合は `false` にしてください（プレイヤーには通常の緑のアンテナが表示されます）。
+
+Velocity・Paper・BungeeCord の PROXY protocol（HAProxy などのロードバランサー）と併用できます。
 
 ## サーバーの設定
 

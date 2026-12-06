@@ -16,8 +16,7 @@ public final class TomlConfig {
             # All ids: https://github.com/siiart/CryptPacket#server-configuration
             suites = ["%s", "%s", "%s"]
 
-            # The signature keys with which the server proves its identity, one of: "ml-dsa-65" (secure against a
-            # quantum computer), "ed25519", or "ml-dsa-65+ed25519" (both must verify).
+            # Signature algorithm of the server's identity: "ml-dsa-65", "ed25519", or "ml-dsa-65+ed25519".
             # Read only when keys/identity.key is created; if the file exists, its keys are kept (with a warning).
             # To switch: delete keys/identity.key and restart. Every player is then asked to approve the new key.
             identity = "ml-dsa-65"
