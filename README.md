@@ -71,7 +71,8 @@ suites:
   - noise-nxhfs-25519+mlkem1024-chachapoly-sha256  # used if a player turned the two above off
 
 # How the server proves its identity: ml-dsa-65, ed25519, or ml-dsa-65+ed25519 (both must verify).
-# Read only when keys/identity.key is created.
+# Read only when keys/identity.key is created; if the file exists, its keys are kept (with a warning).
+# To switch: delete keys/identity.key and restart. Every player is then asked to approve the new key.
 identity: ml-dsa-65
 
 # Disconnect clients that do not support CryptPacket.
@@ -147,7 +148,9 @@ The jar in `fabric/mc-1.21/build/devlibs/` is a development jar and must not be 
 # Suites offered to clients, in order of preference.
 suites = ["noise-nxhfs-25519+mlkem768-chachapoly-sha256", "noise-nx-25519-chachapoly-sha256", "noise-nxhfs-25519+mlkem1024-chachapoly-sha256"]
 
-# How the server proves its identity: "ml-dsa-65", "ed25519" or "ml-dsa-65+ed25519". Read only when keys/identity.key is created.
+# How the server proves its identity: "ml-dsa-65", "ed25519" or "ml-dsa-65+ed25519" (both must verify).
+# Read only when keys/identity.key is created; if the file exists, its keys are kept (with a warning).
+# To switch: delete keys/identity.key and restart. Every player is then asked to approve the new key.
 identity = "ml-dsa-65"
 
 # Disconnect clients that do not support CryptPacket.

@@ -71,7 +71,8 @@ suites:
   - noise-nxhfs-25519+mlkem1024-chachapoly-sha256  # used if a player turned the two above off
 
 # How the server proves its identity: ml-dsa-65, ed25519, or ml-dsa-65+ed25519 (both must verify).
-# Read only when keys/identity.key is created.
+# Read only when keys/identity.key is created; if the file exists, its keys are kept (with a warning).
+# To switch: delete keys/identity.key and restart. Every player is then asked to approve the new key.
 identity: ml-dsa-65
 
 # Disconnect clients that do not support CryptPacket.
@@ -204,8 +205,9 @@ suites:
   - noise-nx-25519-chachapoly-sha256
   - noise-nxhfs-25519+mlkem1024-chachapoly-sha256  # 上の 2 つをオフにしたプレイヤーが使う
 
-# サーバーが本人であることを示す方法: ml-dsa-65、ed25519、ml-dsa-65+ed25519（両方の署名が必要）
-# keys/identity.key を作るときだけ読まれます
+# 署名に使用するアルゴリズム: ml-dsa-65、ed25519、ml-dsa-65+ed25519
+# keys/identity.key を作るときだけ読まれます。ファイルがあるときは、その中の鍵を使い続けます（警告を出します）
+# 方式を変えるには、keys/identity.key を削除して再起動します。すべてのプレイヤーに新しい鍵の承認が求められます
 identity: ml-dsa-65
 
 # CryptPacket 非対応のクライアントを切断する
