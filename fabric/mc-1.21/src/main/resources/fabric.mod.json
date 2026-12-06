@@ -18,7 +18,8 @@
 		"modmenu": ["io.github.siiart.cryptpacket.fabric.ModMenuIntegration"]
 	},
 	"mixins": [
-		{ "config": "cryptpacket.mixins.json", "environment": "client" }
+		{ "config": "cryptpacket.mixins.json", "environment": "client" },
+		{ "config": "cryptpacket.ping.mixins.json", "environment": "client" }
 	],
 	"depends": {
 		"fabricloader": ">=0.20.1",

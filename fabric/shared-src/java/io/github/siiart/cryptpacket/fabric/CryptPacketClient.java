@@ -69,6 +69,9 @@ public final class CryptPacketClient implements ClientModInitializer {
         ApprovalScreens.register(runtime);
         ConfigButton.register();
 
+        if (Boolean.getBoolean("cryptpacket.pingTest")) {
+            installHarness("PingTest");
+        }
         if (System.getProperty("cryptpacket.autoconnect") != null) {
             installHarness("AutoConnect");
         }

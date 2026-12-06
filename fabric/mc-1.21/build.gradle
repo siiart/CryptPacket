@@ -65,7 +65,7 @@ def modMenu = [
 	'1.21.11': '17.0.1',
 ]
 
-def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir', 'keepOpen', 'uiTest', 'allowOnce', 'approvalTest'].collectEntries {
+def passthrough = ['autoconnect', 'pin', 'disabled', 'configDir', 'keepOpen', 'uiTest', 'allowOnce', 'approvalTest', 'pingTest'].collectEntries {
 	[it, System.getProperty("cryptpacket.${it}")]
 }.findAll { it.value != null }
 

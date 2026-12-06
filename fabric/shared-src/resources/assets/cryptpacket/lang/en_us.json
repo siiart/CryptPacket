@@ -1,4 +1,6 @@
 {
+	"cryptpacket.ping.verified": "CryptPacket (verified)",
+	"cryptpacket.ping.unverified": "CryptPacket (unverified)",
 	"cryptpacket.options.title": "CryptPacket Settings",
 	"cryptpacket.options.encryption": "Encryption",
 	"cryptpacket.options.order_note": "The server decides the cipher used and the priority order",

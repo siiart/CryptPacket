@@ -1,0 +1,18 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:paletted_permutations",
+      "textures": [
+        "minecraft:gui/sprites/server_list/ping_1",
+        "minecraft:gui/sprites/server_list/ping_2",
+        "minecraft:gui/sprites/server_list/ping_3",
+        "minecraft:gui/sprites/server_list/ping_4",
+        "minecraft:gui/sprites/server_list/ping_5"
+      ],
+      "palette_key": "cryptpacket:ping_key",
+      "permutations": {
+        "cryptpacket": "cryptpacket:ping_blue"
+      }
+    }
+  ]
+}

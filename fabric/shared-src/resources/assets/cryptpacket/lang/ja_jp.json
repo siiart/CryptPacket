@@ -1,4 +1,6 @@
 {
+	"cryptpacket.ping.verified": "CryptPacket (検証済み)",
+	"cryptpacket.ping.unverified": "CryptPacket (未検証)",
 	"cryptpacket.options.title": "CryptPacket の設定",
 	"cryptpacket.options.encryption": "暗号化",
 	"cryptpacket.options.order_note": "使用される暗号と優先順位は、サーバー側が決めます",

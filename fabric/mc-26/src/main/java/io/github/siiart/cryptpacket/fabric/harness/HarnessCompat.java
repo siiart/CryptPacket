@@ -5,11 +5,17 @@ import java.lang.reflect.Method;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
 
 /** Development-only differences between Minecraft versions; excluded from the distributable jar. */
 final class HarnessCompat {
 
     private HarnessCompat() {
+    }
+
+    /** Where to point the mouse for the tooltip of an entry's ping bars. */
+    static int[] pingIcon(Screen screen, ServerSelectionList.OnlineServerEntry entry, int index) {
+        return new int[] {entry.getContentRight() - 5, entry.getContentY() + 4};
     }
 
     // 26.1 has the main render target on Minecraft; later versions on the game renderer.

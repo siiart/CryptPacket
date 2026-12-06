@@ -8,11 +8,17 @@ import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
 
 /** Development-only differences between Minecraft versions; excluded from the distributable jar. */
 final class HarnessCompat {
 
     private HarnessCompat() {
+    }
+
+    /** Where to point the mouse for the tooltip of an entry's ping bars; rows are 305 wide and 36 high. */
+    static int[] pingIcon(Screen screen, ServerSelectionList.OnlineServerEntry entry, int index) {
+        return new int[] {screen.width / 2 + 141, 40 + 36 * index};
     }
 
     static Screen currentScreen(Minecraft client) {

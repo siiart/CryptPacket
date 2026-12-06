@@ -1,0 +1,14 @@
+{
+	"required": false,
+	"minVersion": "0.8",
+	"package": "io.github.siiart.cryptpacket.fabric.pingmixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ServerDataMixin",
+		"ServerEntryMixin",
+		"ServerStatusPingerMixin"
+	],
+	"injectors": {
+		"defaultRequire": 0
+	}
+}
