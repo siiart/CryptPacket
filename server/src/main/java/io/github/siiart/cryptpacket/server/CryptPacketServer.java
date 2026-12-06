@@ -10,7 +10,9 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.logging.Logger;
 
 /** The server-side state every platform needs: the configuration, the identity keys and their fingerprints. */
 public final class CryptPacketServer {
@@ -28,8 +30,16 @@ public final class CryptPacketServer {
 
     /** Loads or creates the identity keys under {@code dataDirectory/keys}; throws if a configured suite is unknown. */
     public static CryptPacketServer create(PluginConfig config, Path dataDirectory) {
+        return create(config, dataDirectory, message -> Logger.getLogger("CryptPacket").warning(message));
+    }
+
+    /**
+     * As {@link #create(PluginConfig, Path)}; {@code warnings} receives a message when {@code keys/identity.key}
+     * holds other algorithms than the configuration asks for. The key file is used as it is.
+     */
+    public static CryptPacketServer create(PluginConfig config, Path dataDirectory, Consumer<String> warnings) {
         SuiteRegistry registry = SuiteRegistry.defaults();
-        StaticKeyStore keys = new StaticKeyStore(dataDirectory.resolve("keys"), config.identity());
+        StaticKeyStore keys = new StaticKeyStore(dataDirectory.resolve("keys"), config.identity(), warnings);
         // Checks the configured suites once; each login then gets a negotiator without checking them again.
         Supplier<ServerNegotiator> negotiators = ServerNegotiator.factory(registry, config.suites(), keys);
         Map<String, String> fingerprints = new LinkedHashMap<>();

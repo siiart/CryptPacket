@@ -37,7 +37,7 @@ public final class CryptPacketPlugin extends JavaPlugin {
             refuseIfDisabled = PluginConfig.mayRequireEncryption(require);
             config = PluginConfig.of(yaml.get("suites"), require, yaml.get("show-in-server-list"),
                     yaml.get("identity"));
-            state = CryptPacketServer.create(config, getDataFolder().toPath());
+            state = CryptPacketServer.create(config, getDataFolder().toPath(), getLogger()::warning);
         } catch (IOException | InvalidConfigurationException | ConfigException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "CryptPacket is disabled: " + e.getMessage(), e);
             getLogger().severe("Logins are " + (refuseIfDisabled ? "refused" : "continuing without encryption") + ".");

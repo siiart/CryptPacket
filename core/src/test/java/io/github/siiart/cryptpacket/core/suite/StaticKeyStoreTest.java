@@ -16,6 +16,7 @@ import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -54,19 +55,31 @@ class StaticKeyStoreTest {
     }
 
     @Test
-    void aKeyFileWithOtherAlgorithmsIsRefusedAndKept() throws IOException {
+    void aKeyFileWithOtherAlgorithmsIsUsedAsItIsWithAWarning() throws IOException {
         Path keys = directory.resolve("keys");
         StaticKey created = new StaticKeyStore(keys).identityFor(new NoiseNxSuite());
         Path file = keys.resolve("identity.key");
         String before = Files.readString(file);
 
-        IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> new StaticKeyStore(keys, IdentityAlgorithm.parse("ed25519")).identityFor(new NoiseNxSuite()));
+        List<String> warnings = new ArrayList<>();
+        StaticKey used = new StaticKeyStore(keys, IdentityAlgorithm.parse("ed25519"), warnings::add)
+                .identityFor(new NoiseNxSuite());
 
-        assertTrue(refused.getMessage().contains("ml-dsa-65") && refused.getMessage().contains("ed25519"),
-                refused.getMessage());
+        assertArrayEquals(created.privateKey(), used.privateKey());
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).contains("ml-dsa-65") && warnings.get(0).contains("ed25519"), warnings.get(0));
         assertEquals(before, Files.readString(file));
-        assertArrayEquals(created.privateKey(), new StaticKeyStore(keys).identityFor(new NoiseNxSuite()).privateKey());
+    }
+
+    @Test
+    void aKeyFileWithTheConfiguredAlgorithmsWarnsOfNothing() {
+        Path keys = directory.resolve("keys");
+        new StaticKeyStore(keys).identityFor(new NoiseNxSuite());
+
+        List<String> warnings = new ArrayList<>();
+        new StaticKeyStore(keys, IdentityAlgorithm.DEFAULT, warnings::add).identityFor(new NoiseNxSuite());
+
+        assertEquals(List.of(), warnings);
     }
 
     @Test

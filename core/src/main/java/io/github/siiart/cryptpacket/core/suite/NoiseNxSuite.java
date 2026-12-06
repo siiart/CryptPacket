@@ -146,7 +146,8 @@ public final class NoiseNxSuite implements HandshakeSuite {
                 serverKey = identity;
                 transport = noise.split();
             } catch (CryptoException e) {
-                throw new HandshakeException(Reason.BAD_MESSAGE, "handshake failed", e);
+                // The client's own log: the reason (a bad signature, an algorithm it does not know) helps the player.
+                throw new HandshakeException(Reason.BAD_MESSAGE, "handshake failed: " + e.getMessage(), e);
             }
         }
 

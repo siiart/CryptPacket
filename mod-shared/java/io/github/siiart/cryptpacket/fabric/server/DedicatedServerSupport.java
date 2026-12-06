@@ -45,7 +45,7 @@ public final class DedicatedServerSupport {
         CryptPacketServer state;
         try {
             config = TomlConfig.load(file);
-            state = CryptPacketServer.create(config, directory);
+            state = CryptPacketServer.create(config, directory, message -> LOG.warn("{}", message));
         } catch (ConfigException | RuntimeException e) {
             boolean refuse = TomlConfig.mayRequireEncryption(file);
             LOG.error("CryptPacket is disabled: {}", e.getMessage(), e);

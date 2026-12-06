@@ -24,11 +24,13 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.logging.Logger;
 
 /**
  * Persists the server identity as {@code identity.key} in a directory, shared by all suites. A missing file is
- * created with the algorithms this store was given; a file that holds other algorithms is refused rather than
- * used or replaced, because the fingerprint, and with it every client's pin, would change.
+ * created with the algorithms this store was given; a file that holds other algorithms is used as it is, with a
+ * warning, and never replaced, because the fingerprint, and with it every client's pin, would change.
  */
 public final class StaticKeyStore implements IdentityProvider {
 
@@ -37,6 +39,7 @@ public final class StaticKeyStore implements IdentityProvider {
 
     private final Path directory;
     private final List<IdentityAlgorithm> algorithms;
+    private final Consumer<String> warnings;
     private final Map<String, StaticKey> cache = new ConcurrentHashMap<>();
 
     /** A store that creates ML-DSA-65 identities. */
@@ -44,10 +47,21 @@ public final class StaticKeyStore implements IdentityProvider {
         this(directory, IdentityAlgorithm.DEFAULT);
     }
 
-    /** {@code algorithms} are what a new identity is made of; they are not applied to a file that exists. */
+    /** Warnings go to the {@code CryptPacket} logger of {@code java.util.logging}. */
     public StaticKeyStore(Path directory, List<IdentityAlgorithm> algorithms) {
+        this(directory, algorithms, message -> Logger.getLogger("CryptPacket").warning(message));
+    }
+
+    /**
+     * {@code algorithms} are what a new identity is made of. They are not applied to a file that exists: its
+     * identity is used as it is, because replacing it would change the fingerprint every client has pinned, and
+     * refusing to start would leave the server without encryption. {@code warnings} receives a message when the
+     * file holds other algorithms.
+     */
+    public StaticKeyStore(Path directory, List<IdentityAlgorithm> algorithms, Consumer<String> warnings) {
         this.directory = directory;
         this.algorithms = List.copyOf(algorithms);
+        this.warnings = warnings;
     }
 
     @Override
@@ -65,13 +79,13 @@ public final class StaticKeyStore implements IdentityProvider {
                         FileLock ignored = channel.lock()) {
                     try {
                         StaticKey key = read(file, suite);
-                        if (!IdentityKeys.algorithms(key.privateKey()).equals(sorted(algorithms))) {
-                            throw new IllegalStateException(file + " holds a "
-                                    + IdentityAlgorithm.describe(IdentityKeys.algorithms(key.privateKey()))
+                        List<IdentityAlgorithm> stored = IdentityKeys.algorithms(key.privateKey());
+                        if (!stored.equals(sorted(algorithms))) {
+                            warnings.accept(file + " holds a " + IdentityAlgorithm.describe(stored)
                                     + " identity but the configuration asks for "
-                                    + IdentityAlgorithm.describe(sorted(algorithms)) + ". Change the configuration back,"
-                                    + " or delete the file to create a new identity (clients will be asked to"
-                                    + " trust the new key).");
+                                    + IdentityAlgorithm.describe(sorted(algorithms)) + ". The file is kept and used,"
+                                    + " so the configured identity is ignored. Delete the file to switch to the"
+                                    + " configured identity (clients will be asked to trust the new key).");
                         }
                         return key;
                     } catch (NoSuchFileException missing) {

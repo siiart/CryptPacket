@@ -95,7 +95,13 @@ function ConvertTo-Toml([string]$yaml) {
     $rest = @()
     foreach ($line in ($yaml -split "`n")) {
         if ($line -match '^\s+- (.+)$') { $ids += '"' + $Matches[1].Trim() + '"' }
-        elseif ($line -match '^([a-z-]+): (.+)$') { $rest += "$($Matches[1]) = $($Matches[2])" }
+        elseif ($line -match '^([a-z-]+): (.+)$') {
+            $key = $Matches[1]
+            $value = $Matches[2].Trim()
+            # -notmatch below overwrites $Matches, so the key is taken first.
+            if ($value -notmatch '^(true|false|\d+)$') { $value = '"' + $value + '"' }
+            $rest += "$key = $value"
+        }
     }
     (@("suites = [" + ($ids -join ", ") + "]") + $rest) -join "`n"
 }
@@ -117,7 +123,11 @@ function Start-Server([bool]$require, [string]$configText, [switch]$NoWait) {
     if (-not $configText) {
         $configText = "suites:`n  - noise-nxhfs-25519+mlkem768-chachapoly-sha256`n  - noise-nx-25519-chachapoly-sha256`n  - noise-nx-25519-aesgcm-sha256`nrequire-encryption: $value`n"
     }
-    if ($Identity -and $configText -match '^suites:') { $configText += "identity: $Identity`n" }
+    if ($Identity -and $configText -match '^suites:') {
+        # Between the suites and require-encryption, where the configuration files have it.
+        if ($configText -match '(?m)^require-encryption:') { $configText = $configText -replace '(?m)^require-encryption:', "identity: $Identity`nrequire-encryption:" }
+        else { $configText += "identity: $Identity`n" }
+    }
     if ($Target -eq "fabric") {
         # -FailClosed passes TOML text directly (it must be able to be invalid TOML).
         $toml = if ($configText -match '^suites:|^require-encryption:') { ConvertTo-Toml $configText } else { $configText }

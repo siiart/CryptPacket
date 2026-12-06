@@ -53,7 +53,7 @@ public final class CryptPacketPlugin {
         Path file = dataDirectory.resolve("config.toml");
         try {
             PluginConfig config = TomlConfig.load(file);
-            CryptPacketServer state = CryptPacketServer.create(config, dataDirectory);
+            CryptPacketServer state = CryptPacketServer.create(config, dataDirectory, logger::warn);
             state.fingerprints().forEach((id, fingerprint) ->
                     logger.info("suite {} key fingerprint {}", id, fingerprint));
             server.getCommandManager().register(

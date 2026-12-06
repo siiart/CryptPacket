@@ -70,15 +70,15 @@ suites:
   - noise-nx-25519-chachapoly-sha256
   - noise-nxhfs-25519+mlkem1024-chachapoly-sha256  # used if a player turned the two above off
 
+# How the server proves its identity: ml-dsa-65, ed25519, or ml-dsa-65+ed25519 (both must verify).
+# Read only when keys/identity.key is created.
+identity: ml-dsa-65
+
 # Disconnect clients that do not support CryptPacket.
 require-encryption: false
 
 # Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
 show-in-server-list: true
-
-# How the server proves its identity: ml-dsa-65, ed25519, or ml-dsa-65+ed25519 (both must verify).
-# Read only when keys/identity.key is created.
-identity: ml-dsa-65
 ```
 
 (Velocity uses `plugins/cryptpacket/config.toml` and a Fabric or NeoForge server `config/cryptpacket/server.toml`, with the same four keys.)
@@ -89,7 +89,7 @@ The PROXY protocol (HAProxy and other load balancers) can be enabled on Velocity
 
 Keep the files in `keys/` private. Replacing the key makes every client that pinned the old one ask its player to approve the new fingerprint.
 
-`identity` is read only when `keys/identity.key` does not exist yet and is created; the file then keeps its own algorithms. A config that asks for other algorithms than the file holds stops the plugin with a message instead of changing the key. To switch, delete the file: the new key is created from the config, and every player is asked to trust it. ML-DSA-65 adds about 5.3 KB to the server's message in every login (a 1.9 KB public key and a 3.3 KB signature); Ed25519 about 0.2 KB. Packets after the login are not affected.
+`identity` is read only when `keys/identity.key` does not exist yet and is created; the file then keeps its own algorithms. A config that asks for other algorithms than the file holds is ignored: the server logs a warning and keeps using the file's key, so the fingerprint players pinned does not change. To switch, delete the file: the new key is created from the config, and every player is asked to trust it. ML-DSA-65 adds about 5.3 KB to the server's message in every login (a 1.9 KB public key and a 3.3 KB signature); Ed25519 about 0.1 KB. Packets after the login are not affected.
 
 ## Server configuration
 
@@ -147,14 +147,14 @@ The jar in `fabric/mc-1.21/build/devlibs/` is a development jar and must not be 
 # Suites offered to clients, in order of preference.
 suites = ["noise-nxhfs-25519+mlkem768-chachapoly-sha256", "noise-nx-25519-chachapoly-sha256", "noise-nxhfs-25519+mlkem1024-chachapoly-sha256"]
 
+# How the server proves its identity: "ml-dsa-65", "ed25519" or "ml-dsa-65+ed25519". Read only when keys/identity.key is created.
+identity = "ml-dsa-65"
+
 # Disconnect clients that do not support CryptPacket.
 require-encryption = false
 
 # Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
 show-in-server-list = true
-
-# How the server proves its identity: "ml-dsa-65", "ed25519" or "ml-dsa-65+ed25519". Read only when keys/identity.key is created.
-identity = "ml-dsa-65"
 ```
 
 `/cryptpacket info` prints the fingerprints together with the current `require-encryption` value.

@@ -16,18 +16,18 @@ public final class TomlConfig {
             # All ids: https://github.com/siiart/CryptPacket#server-configuration
             suites = ["%s", "%s", "%s"]
 
+            # The signature keys with which the server proves its identity, one of: "ml-dsa-65" (secure against a
+            # quantum computer), "ed25519", or "ml-dsa-65+ed25519" (both must verify).
+            # Read only when keys/identity.key is created; if the file exists, its keys are kept (with a warning).
+            # To switch: delete keys/identity.key and restart. Every player is then asked to approve the new key.
+            identity = "ml-dsa-65"
+
             # Disconnect clients that do not support CryptPacket.
             require-encryption = false
 
             # Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
             # Anyone who pings the server can then see that it runs CryptPacket, and its key fingerprint.
             show-in-server-list = true
-
-            # The signature keys with which the server proves its identity, one of: "ml-dsa-65" (secure against a
-            # quantum computer), "ed25519", or "ml-dsa-65+ed25519" (both must verify).
-            # Read only when keys/identity.key is created. To change it later, delete that file;
-            # every player is then asked to trust the new key.
-            identity = "ml-dsa-65"
             """.formatted(NoiseNxSuite.HYBRID_ID, NoiseNxSuite.DEFAULT_ID, NoiseNxSuite.HYBRID_1024_ID);
 
     private TomlConfig() {
