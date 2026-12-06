@@ -18,9 +18,12 @@ repositories {
 dependencies {
     api(project(":core"))
 
+    // Only TomlConfig (Velocity and Fabric) uses it; those platforms bundle it.
+    compileOnly("com.electronwill.night-config:toml:3.9.0")
     compileOnly("io.netty:netty-codec:4.1.141.Final")
     compileOnly("io.netty:netty-transport:4.1.141.Final")
 
+    testImplementation("com.electronwill.night-config:toml:3.9.0")
     testImplementation("io.netty:netty-codec:4.1.141.Final")
     testImplementation("io.netty:netty-codec-haproxy:4.1.141.Final")
     testImplementation("io.netty:netty-transport:4.1.141.Final")

@@ -1,4 +1,4 @@
-package io.github.siiart.cryptpacket.velocity;
+package io.github.siiart.cryptpacket.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.siiart.cryptpacket.core.suite.NoiseNxSuite;
-import io.github.siiart.cryptpacket.server.ConfigException;
-import io.github.siiart.cryptpacket.server.PluginConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -1,11 +1,14 @@
 package io.github.siiart.cryptpacket.server;
 
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelInitializer;
 import java.lang.reflect.Field;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,6 +83,37 @@ public final class ChannelInjector implements AutoCloseable {
         for (E element : snapshot) {
             inject(toChannel.apply(element));
         }
+    }
+
+    /**
+     * Hooks the list of listening channels that {@code holder} (the server's connection listener) keeps; see
+     * {@link #hook}. The list is found by its type, {@code List<ChannelFuture>}, because the server's classes are
+     * obfuscated or renamed between versions.
+     */
+    public void hookListeningChannels(Object holder) throws ReflectiveOperationException {
+        Field channels = findChannelList(holder.getClass());
+        if (channels == null) {
+            throw new NoSuchFieldException("no List<ChannelFuture> found in " + holder.getClass().getName());
+        }
+        this.<ChannelFuture>hook(holder, channels, ChannelFuture::channel);
+    }
+
+    /** The field of {@code holder} (or a superclass) that is a {@code List<ChannelFuture>}, or null. */
+    public static Field findChannelList(Class<?> holder) {
+        for (Class<?> type = holder; type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (List.class.isAssignableFrom(field.getType()) && isListOfChannelFutures(field.getGenericType())) {
+                    return field;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isListOfChannelFutures(Type type) {
+        return type instanceof ParameterizedType parameterized
+                && parameterized.getActualTypeArguments().length == 1
+                && parameterized.getActualTypeArguments()[0] == ChannelFuture.class;
     }
 
     /** Channels that currently have the accept handler. */

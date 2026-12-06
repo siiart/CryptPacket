@@ -1,18 +1,16 @@
-package io.github.siiart.cryptpacket.velocity;
+package io.github.siiart.cryptpacket.server;
 
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.toml.TomlParser;
 import io.github.siiart.cryptpacket.core.suite.NoiseNxSuite;
-import io.github.siiart.cryptpacket.server.ConfigException;
-import io.github.siiart.cryptpacket.server.PluginConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Reads {@code config.toml} into the settings shared by all platforms. */
-final class TomlConfig {
+/** Reads a TOML configuration file into the settings shared by all platforms (Velocity and Fabric). */
+public final class TomlConfig {
 
-    static final String DEFAULT_TEXT = """
+    public static final String DEFAULT_TEXT = """
             # Suites offered to clients, in order of preference. A client takes the first one it accepts.
             # An id names the key exchange (25519 is X25519; mlkem768 or mlkem1024 adds post-quantum ML-KEM) and the cipher.
             # All ids: https://github.com/siiart/CryptPacket#server-configuration
@@ -29,7 +27,7 @@ final class TomlConfig {
     private TomlConfig() {
     }
 
-    static PluginConfig load(Path file) throws ConfigException {
+    public static PluginConfig load(Path file) throws ConfigException {
         try {
             if (Files.notExists(file)) {
                 Files.createDirectories(file.toAbsolutePath().getParent());
@@ -42,7 +40,7 @@ final class TomlConfig {
     }
 
     /** See {@link PluginConfig#mayRequireEncryption}; also true when the file exists but cannot be read. */
-    static boolean mayRequireEncryption(Path file) {
+    public static boolean mayRequireEncryption(Path file) {
         try {
             if (Files.notExists(file)) {
                 return false;
@@ -54,7 +52,7 @@ final class TomlConfig {
         }
     }
 
-    static PluginConfig parse(String text) throws ConfigException {
+    public static PluginConfig parse(String text) throws ConfigException {
         Config toml;
         try {
             toml = new TomlParser().parse(text);

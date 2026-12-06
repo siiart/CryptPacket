@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.siiart.cryptpacket.core.negotiation.ServerNegotiator;
@@ -141,5 +142,31 @@ class ChannelInjectorTest {
         assertEquals(List.of(future), new ArrayList<>(holder.channels));
         holder.channels.remove(future);
         assertTrue(holder.channels.isEmpty());
+    }
+
+    /** A holder with no list of channels. */
+    private static final class NoChannels {
+        private final String name = "not a list";
+        private final List<String> others = new ArrayList<>();
+    }
+
+    @Test
+    void hookListeningChannelsFindsTheListByItsType() throws Exception {
+        Holder holder = new Holder();
+        EmbeddedChannel early = open();
+        holder.channels.add(early.newSucceededFuture());
+
+        injector.hookListeningChannels(holder);
+        assertNotNull(accept(early).pipeline().get(LoginInterceptor.NAME));
+
+        EmbeddedChannel late = open();
+        holder.channels.add(late.newSucceededFuture());
+        assertNotNull(accept(late).pipeline().get(LoginInterceptor.NAME));
+    }
+
+    @Test
+    void hookListeningChannelsFailsWhenThereIsNoListOfChannels() {
+        assertNull(ChannelInjector.findChannelList(NoChannels.class));
+        assertThrows(NoSuchFieldException.class, () -> injector.hookListeningChannels(new NoChannels()));
     }
 }

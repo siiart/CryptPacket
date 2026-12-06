@@ -3,9 +3,6 @@ package io.github.siiart.cryptpacket.bukkit;
 import io.github.siiart.cryptpacket.server.ChannelInjector;
 import io.netty.channel.ChannelFuture;
 import java.lang.reflect.Field;
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
-import java.util.List;
 import org.bukkit.Bukkit;
 
 /**
@@ -36,7 +33,7 @@ final class ServerChannels {
                 if (holder == null || !holder.getClass().getName().startsWith("net.minecraft.")) {
                     continue;
                 }
-                Field channels = findChannelList(holder.getClass());
+                Field channels = ChannelInjector.findChannelList(holder.getClass());
                 if (channels != null) {
                     injector.<ChannelFuture>hook(holder, channels, ChannelFuture::channel);
                     return;
@@ -53,22 +50,5 @@ final class ServerChannels {
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
         }
-    }
-
-    private static Field findChannelList(Class<?> holder) {
-        for (Class<?> type = holder; type != null && type != Object.class; type = type.getSuperclass()) {
-            for (Field field : type.getDeclaredFields()) {
-                if (List.class.isAssignableFrom(field.getType()) && isListOfChannelFutures(field.getGenericType())) {
-                    return field;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static boolean isListOfChannelFutures(Type type) {
-        return type instanceof ParameterizedType parameterized
-                && parameterized.getActualTypeArguments().length == 1
-                && parameterized.getActualTypeArguments()[0] == ChannelFuture.class;
     }
 }

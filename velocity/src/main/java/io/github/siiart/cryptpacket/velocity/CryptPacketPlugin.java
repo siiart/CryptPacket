@@ -17,6 +17,7 @@ import io.github.siiart.cryptpacket.server.CryptPacketServer;
 import io.github.siiart.cryptpacket.server.LoginNegotiation;
 import io.github.siiart.cryptpacket.server.PluginConfig;
 import io.github.siiart.cryptpacket.server.StatusMarker;
+import io.github.siiart.cryptpacket.server.TomlConfig;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.Component;
