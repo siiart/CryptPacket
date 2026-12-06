@@ -132,6 +132,26 @@ class ChannelInjectorTest {
     }
 
     @Test
+    void closeKeepsChangesMadeToTheListWhileHooked() throws Exception {
+        Holder holder = new Holder();
+        ChannelFuture removed = open().newSucceededFuture();
+        ChannelFuture kept = open().newSucceededFuture();
+        holder.channels.add(removed);
+        holder.channels.add(kept);
+        List<ChannelFuture> original = holder.channels;
+        Field field = Holder.class.getDeclaredField("channels");
+        injector.<ChannelFuture>hook(holder, field, ChannelFuture::channel);
+
+        ChannelFuture added = open().newSucceededFuture();
+        holder.channels.add(added);
+        holder.channels.remove(removed);
+        injector.close();
+
+        assertSame(original, holder.channels);
+        assertEquals(List.of(kept, added), new ArrayList<>(holder.channels));
+    }
+
+    @Test
     void theHookedListKeepsTheServersOwnContents() throws Exception {
         Holder holder = new Holder();
         EmbeddedChannel early = open();

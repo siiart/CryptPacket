@@ -74,6 +74,8 @@ public final class ChannelInjector implements AutoCloseable {
         restorers.add(() -> {
             try {
                 if (field.get(owner) == wrapper) {
+                    // The wrapper holds a copy, so what the server added or removed meanwhile is carried back first.
+                    wrapper.copyInto((java.util.Collection<E>) collection);
                     field.set(owner, current);
                 }
             } catch (ReflectiveOperationException ignored) {
@@ -164,6 +166,18 @@ public final class ChannelInjector implements AutoCloseable {
         InjectingList(List<E> elements, Function<E, Channel> toChannel) {
             this.elements = elements;
             this.toChannel = toChannel;
+        }
+
+        /** Makes {@code target} hold what this list holds, touching only the elements that differ. */
+        synchronized void copyInto(java.util.Collection<E> target) {
+            synchronized (target) {
+                target.retainAll(elements);
+                for (E element : elements) {
+                    if (!target.contains(element)) {
+                        target.add(element);
+                    }
+                }
+            }
         }
 
         @Override
