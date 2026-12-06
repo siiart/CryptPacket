@@ -1,5 +1,6 @@
 package io.github.siiart.cryptpacket.core.crypto;
 
+import java.util.function.UnaryOperator;
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters;
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters;
 import org.bouncycastle.crypto.signers.Ed25519Signer;
@@ -19,14 +20,22 @@ public final class Ed25519 {
     }
 
     public static byte[] sign(byte[] seed, byte[] message) {
-        try {
-            Ed25519Signer signer = new Ed25519Signer();
-            signer.init(true, privateKey(seed));
-            signer.update(message, 0, message.length);
-            return signer.generateSignature();
-        } catch (RuntimeException e) {
-            throw new CryptoException("Ed25519 signing failed", e);
-        }
+        return signer(seed).apply(message);
+    }
+
+    /** A signer for one seed, which can be shared between threads. */
+    public static UnaryOperator<byte[]> signer(byte[] seed) {
+        Ed25519PrivateKeyParameters key = privateKey(seed);
+        return message -> {
+            try {
+                Ed25519Signer signer = new Ed25519Signer();
+                signer.init(true, key);
+                signer.update(message, 0, message.length);
+                return signer.generateSignature();
+            } catch (RuntimeException e) {
+                throw new CryptoException("Ed25519 signing failed", e);
+            }
+        };
     }
 
     public static boolean verify(byte[] publicKey, byte[] message, byte[] signature) {

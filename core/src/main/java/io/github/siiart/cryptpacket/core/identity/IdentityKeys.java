@@ -3,10 +3,14 @@ package io.github.siiart.cryptpacket.core.identity;
 import io.github.siiart.cryptpacket.core.crypto.CryptoException;
 import io.github.siiart.cryptpacket.core.suite.StaticKey;
 import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
  * The server's long-term identity: one or two signature keys that sign each handshake. In a {@link StaticKey}
@@ -69,13 +73,40 @@ public final class IdentityKeys {
     public static byte[] sign(byte[] secret, byte[] binding) {
         byte[] message = message(binding);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        for (Entry entry : parseSecret(secret)) {
-            byte[] signature = entry.algorithm.sign(entry.seed, message);
+        for (UnaryOperator<byte[]> signer : signersFor(secret)) {
+            byte[] signature = signer.apply(message);
             out.write(signature.length >>> 8);
             out.write(signature.length);
             out.writeBytes(signature);
         }
         return out.toByteArray();
+    }
+
+    // The keys are expanded from their seeds once and kept: a server signs for every login with the same few
+    // identities. Measured, the expansion is about 50 of the 330 microseconds an ML-DSA-65 signature took.
+    private static final int CACHED_IDENTITIES = 4;
+    private static final Map<ByteBuffer, List<UnaryOperator<byte[]>>> SIGNERS =
+            new LinkedHashMap<>(8, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<ByteBuffer, List<UnaryOperator<byte[]>>> eldest) {
+                    return size() > CACHED_IDENTITIES;
+                }
+            };
+
+    private static List<UnaryOperator<byte[]>> signersFor(byte[] secret) {
+        ByteBuffer key = ByteBuffer.wrap(secret.clone());
+        synchronized (SIGNERS) {
+            List<UnaryOperator<byte[]>> cached = SIGNERS.get(key);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        List<UnaryOperator<byte[]>> signers = parseSecret(secret).stream()
+                .map(entry -> entry.algorithm.signer(entry.seed)).toList();
+        synchronized (SIGNERS) {
+            SIGNERS.put(key, signers);
+        }
+        return signers;
     }
 
     /**

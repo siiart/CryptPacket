@@ -1,6 +1,7 @@
 package io.github.siiart.cryptpacket.core.crypto;
 
 import java.security.SecureRandom;
+import java.util.function.UnaryOperator;
 import org.bouncycastle.crypto.params.MLDSAParameters;
 import org.bouncycastle.crypto.params.MLDSAPrivateKeyParameters;
 import org.bouncycastle.crypto.params.MLDSAPublicKeyParameters;
@@ -26,14 +27,25 @@ public final class MlDsa {
 
     /** Signs in the hedged form FIPS 204 recommends (fresh randomness for every signature). */
     public static byte[] sign(byte[] seed, byte[] message) {
-        try {
-            MLDSASigner signer = new MLDSASigner();
-            signer.init(true, new ParametersWithRandom(privateKey(seed), RANDOM));
-            signer.update(message, 0, message.length);
-            return signer.generateSignature();
-        } catch (org.bouncycastle.crypto.CryptoException | RuntimeException e) {
-            throw new CryptoException("ML-DSA signing failed", e);
-        }
+        return signer(seed).apply(message);
+    }
+
+    /**
+     * A signer for one seed. The key is expanded from the seed once, here, and not for every signature; the signer
+     * can be shared between threads.
+     */
+    public static UnaryOperator<byte[]> signer(byte[] seed) {
+        MLDSAPrivateKeyParameters key = privateKey(seed);
+        return message -> {
+            try {
+                MLDSASigner signer = new MLDSASigner();
+                signer.init(true, new ParametersWithRandom(key, RANDOM));
+                signer.update(message, 0, message.length);
+                return signer.generateSignature();
+            } catch (org.bouncycastle.crypto.CryptoException | RuntimeException e) {
+                throw new CryptoException("ML-DSA signing failed", e);
+            }
+        };
     }
 
     public static boolean verify(byte[] publicKey, byte[] message, byte[] signature) {

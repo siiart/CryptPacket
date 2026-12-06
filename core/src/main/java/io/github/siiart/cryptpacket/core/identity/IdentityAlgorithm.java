@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.UnaryOperator;
 
 /** A signature algorithm a server identity can use. The ids are part of the wire format and never change. */
 public enum IdentityAlgorithm {
@@ -52,8 +53,8 @@ public enum IdentityAlgorithm {
         return this == ML_DSA_65 ? MlDsa.publicKey(seed) : Ed25519.publicKey(seed);
     }
 
-    byte[] sign(byte[] seed, byte[] message) {
-        return this == ML_DSA_65 ? MlDsa.sign(seed, message) : Ed25519.sign(seed, message);
+    UnaryOperator<byte[]> signer(byte[] seed) {
+        return this == ML_DSA_65 ? MlDsa.signer(seed) : Ed25519.signer(seed);
     }
 
     boolean verify(byte[] publicKey, byte[] message, byte[] signature) {

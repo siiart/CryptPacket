@@ -107,6 +107,44 @@ class IdentityKeysTest {
         assertThrows(IllegalArgumentException.class, () -> IdentityKeys.generate(List.of()));
     }
 
+    /** The expanded keys are cached per identity; more identities than the cache holds must all keep signing. */
+    @Test
+    void identitiesSignCorrectlyWhetherOrNotTheirKeysAreStillCached() {
+        List<StaticKey> identities = new java.util.ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            identities.add(IdentityKeys.generate(SETS.get(i % SETS.size())));
+        }
+        for (int round = 0; round < 3; round++) {
+            for (StaticKey identity : identities) {
+                byte[] signatures = IdentityKeys.sign(identity.privateKey(), BINDING);
+                IdentityKeys.verify(identity.publicKey(), signatures, BINDING);
+            }
+        }
+    }
+
+    @Test
+    void oneIdentityCanSignFromManyThreadsAtOnce() throws Exception {
+        for (List<IdentityAlgorithm> algorithms : SETS) {
+            StaticKey identity = IdentityKeys.generate(algorithms);
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+            try {
+                List<java.util.concurrent.Future<?>> results = new java.util.ArrayList<>();
+                for (int i = 0; i < 64; i++) {
+                    byte[] binding = ("binding " + i).getBytes(StandardCharsets.US_ASCII);
+                    results.add(pool.submit(() -> {
+                        byte[] signatures = IdentityKeys.sign(identity.privateKey(), binding);
+                        IdentityKeys.verify(identity.publicKey(), signatures, binding);
+                    }));
+                }
+                for (java.util.concurrent.Future<?> result : results) {
+                    result.get();
+                }
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+    }
+
     @Test
     void theAlgorithmListIsReadFromTextInWireOrder() {
         assertEquals(List.of(IdentityAlgorithm.ML_DSA_65, IdentityAlgorithm.ED25519),
