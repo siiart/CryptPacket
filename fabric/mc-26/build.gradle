@@ -85,6 +85,12 @@ dependencies {
 	implementation project(':core')
 	include project(':fabric:common')
 	include project(':core')
+	// The dedicated-server side: Netty-level handlers and the TOML reader (the nested jars are used by both sides).
+	implementation project(':server')
+	include project(':server')
+	implementation 'com.electronwill.night-config:toml:3.9.0'
+	include 'com.electronwill.night-config:toml:3.9.0'
+	include 'com.electronwill.night-config:core:3.9.0'
 }
 
 tasks.register('runProductionClient', ClientProductionRunTask) {

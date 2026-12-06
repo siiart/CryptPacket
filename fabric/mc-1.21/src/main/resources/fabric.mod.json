@@ -12,8 +12,9 @@
 		"issues": "https://github.com/siiart/CryptPacket/issues"
 	},
 	"description": "Authenticated encryption between Minecraft Java clients and servers.",
-	"environment": "client",
+	"environment": "*",
 	"entrypoints": {
+		"server": ["io.github.siiart.cryptpacket.fabric.server.CryptPacketDedicatedServer"],
 		"client": ["io.github.siiart.cryptpacket.fabric.CryptPacketClient"],
 		"modmenu": ["io.github.siiart.cryptpacket.fabric.ModMenuIntegration"]
 	},
