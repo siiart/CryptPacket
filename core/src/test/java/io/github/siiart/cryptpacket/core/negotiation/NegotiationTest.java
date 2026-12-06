@@ -127,7 +127,7 @@ class NegotiationTest {
                 () -> run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A), true, new InMemoryTrustStore()),
                         hello -> {
                             byte[] changed = hello.clone();
-                            changed[0] = 2;
+                            changed[0] = Messages.PROTOCOL_VERSION + 1;
                             return changed;
                         }));
         assertEquals(Reason.UNSUPPORTED_VERSION, e.reason());

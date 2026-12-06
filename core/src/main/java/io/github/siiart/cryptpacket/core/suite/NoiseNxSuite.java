@@ -5,13 +5,21 @@ import io.github.siiart.cryptpacket.core.HandshakeException.Reason;
 import io.github.siiart.cryptpacket.core.crypto.CryptoException;
 import io.github.siiart.cryptpacket.core.crypto.MlKem;
 import io.github.siiart.cryptpacket.core.crypto.X25519;
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
+import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
 import io.github.siiart.cryptpacket.core.noise.NoiseCipher;
 import io.github.siiart.cryptpacket.core.noise.NoiseNx;
 import io.github.siiart.cryptpacket.core.record.RecordCipher;
+import java.util.Arrays;
 
 /**
  * Noise NX with X25519, SHA-256 and ChaCha20-Poly1305 (default) or AES-256-GCM, optionally as the
  * NXhfs hybrid that adds ML-KEM-768 or ML-KEM-1024 to the key exchange.
+ *
+ * <p>The server proves who it is with signatures, not with the X25519 key of the pattern: the payload of its message
+ * carries its identity (ML-DSA-65 and/or Ed25519 public keys, see {@link IdentityKeys}) and a signature by each key
+ * over the handshake hash, which covers both sides' fresh keys and the suite. The X25519 key of the pattern is made
+ * anew when the suite is created, so it is never a long-lived secret and never pinned.
  */
 public final class NoiseNxSuite implements HandshakeSuite {
 
@@ -28,6 +36,8 @@ public final class NoiseNxSuite implements HandshakeSuite {
     private final NoiseCipher cipher;
     /** Null for plain NX. */
     private final MlKem kem;
+    /** The static key the pattern asks for; it stays the same for the life of the suite and identifies nobody. */
+    private final X25519.KeyPair patternKey = X25519.generate();
 
     public NoiseNxSuite() {
         this(DEFAULT_ID);
@@ -66,7 +76,7 @@ public final class NoiseNxSuite implements HandshakeSuite {
 
     @Override
     public String identityType() {
-        return "x25519";
+        return "identity";
     }
 
     @Override
@@ -74,20 +84,15 @@ public final class NoiseNxSuite implements HandshakeSuite {
         return id;
     }
 
+    /** A new identity with the default algorithm (ML-DSA-65). */
     @Override
     public StaticKey generateIdentity() {
-        X25519.KeyPair pair = X25519.generate();
-        return new StaticKey(pair.privateKey(), pair.publicKey());
+        return IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
     }
 
     @Override
     public StaticKey identityFromPrivate(byte[] privateKey) {
-        try {
-            X25519.KeyPair pair = X25519.fromPrivate(privateKey);
-            return new StaticKey(pair.privateKey(), pair.publicKey());
-        } catch (CryptoException e) {
-            throw new IllegalArgumentException("invalid private key", e);
-        }
+        return IdentityKeys.fromSecret(privateKey);
     }
 
     @Override
@@ -99,11 +104,9 @@ public final class NoiseNxSuite implements HandshakeSuite {
 
     @Override
     public ServerSession newServer(byte[] prologue, StaticKey identity) {
-        // The public key is already known; deriving it again would cost a scalar multiplication per login.
-        X25519.KeyPair pair = new X25519.KeyPair(identity.privateKey(), identity.publicKey());
         return new Server(kem == null
-                ? NoiseNx.responder(cipher, prologue, pair)
-                : NoiseNx.hybridResponder(kem, cipher, prologue, pair));
+                ? NoiseNx.responder(cipher, prologue, patternKey)
+                : NoiseNx.hybridResponder(kem, cipher, prologue, patternKey), identity);
     }
 
     private static final class Client implements ClientSession {
@@ -128,8 +131,19 @@ public final class NoiseNxSuite implements HandshakeSuite {
         @Override
         public void receive(byte[] message) throws HandshakeException {
             try {
-                noise.readMessage(message);
-                serverKey = noise.remoteStatic();
+                byte[] payload = noise.readMessage(message);
+                // payload: identity length (2), identity, signatures
+                if (payload.length < 2) {
+                    throw new CryptoException("server identity missing");
+                }
+                int identityLength = ((payload[0] & 0xFF) << 8) | (payload[1] & 0xFF);
+                if (2 + identityLength > payload.length) {
+                    throw new CryptoException("server identity truncated");
+                }
+                byte[] identity = Arrays.copyOfRange(payload, 2, 2 + identityLength);
+                IdentityKeys.verify(identity, Arrays.copyOfRange(payload, 2 + identityLength, payload.length),
+                        noise.hashBeforePayload());
+                serverKey = identity;
                 transport = noise.split();
             } catch (CryptoException e) {
                 throw new HandshakeException(Reason.BAD_MESSAGE, "handshake failed", e);
@@ -156,10 +170,12 @@ public final class NoiseNxSuite implements HandshakeSuite {
     private static final class Server implements ServerSession {
 
         private final NoiseNx noise;
+        private final StaticKey identity;
         private RecordCipher transport;
 
-        Server(NoiseNx noise) {
+        Server(NoiseNx noise, StaticKey identity) {
             this.noise = noise;
+            this.identity = identity;
         }
 
         @Override
@@ -168,7 +184,16 @@ public final class NoiseNxSuite implements HandshakeSuite {
                 if (noise.readMessage(firstMessage).length != 0) {
                     throw new HandshakeException(Reason.BAD_MESSAGE, "unexpected payload in first message");
                 }
-                byte[] reply = noise.writeMessage(NO_PAYLOAD);
+                byte[] reply = noise.writeMessage(hash -> {
+                    byte[] signatures = IdentityKeys.sign(identity.privateKey(), hash);
+                    byte[] publicPart = identity.publicKey();
+                    byte[] payload = new byte[2 + publicPart.length + signatures.length];
+                    payload[0] = (byte) (publicPart.length >>> 8);
+                    payload[1] = (byte) publicPart.length;
+                    System.arraycopy(publicPart, 0, payload, 2, publicPart.length);
+                    System.arraycopy(signatures, 0, payload, 2 + publicPart.length, signatures.length);
+                    return payload;
+                });
                 transport = noise.split();
                 return reply;
             } catch (CryptoException e) {

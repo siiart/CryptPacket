@@ -13,7 +13,7 @@ import java.util.List;
 /** Wire format of the login-phase negotiation messages. */
 public final class Messages {
 
-    public static final int PROTOCOL_VERSION = 1;
+    public static final int PROTOCOL_VERSION = 2;
 
     private static final int MAX_SUITES = 16;
     private static final byte[] PROLOGUE_LABEL = "cryptpacket/1".getBytes(StandardCharsets.US_ASCII);

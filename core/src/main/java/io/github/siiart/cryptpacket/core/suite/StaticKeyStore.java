@@ -1,5 +1,7 @@
 package io.github.siiart.cryptpacket.core.suite;
 
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
+import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
@@ -23,17 +25,29 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Persists one identity key per identity type as {@code <type>.key} in a directory, shared by its suites. */
+/**
+ * Persists the server identity as {@code identity.key} in a directory, shared by all suites. A missing file is
+ * created with the algorithms this store was given; a file that holds other algorithms is refused rather than
+ * used or replaced, because the fingerprint, and with it every client's pin, would change.
+ */
 public final class StaticKeyStore implements IdentityProvider {
 
     private static final String PRIVATE_PREFIX = "private=";
     private static final Object PROCESS_LOCK = new Object();
 
     private final Path directory;
+    private final List<IdentityAlgorithm> algorithms;
     private final Map<String, StaticKey> cache = new ConcurrentHashMap<>();
 
+    /** A store that creates ML-DSA-65 identities. */
     public StaticKeyStore(Path directory) {
+        this(directory, IdentityAlgorithm.DEFAULT);
+    }
+
+    /** {@code algorithms} are what a new identity is made of; they are not applied to a file that exists. */
+    public StaticKeyStore(Path directory, List<IdentityAlgorithm> algorithms) {
         this.directory = directory;
+        this.algorithms = List.copyOf(algorithms);
     }
 
     @Override
@@ -50,9 +64,18 @@ public final class StaticKeyStore implements IdentityProvider {
                         StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                         FileLock ignored = channel.lock()) {
                     try {
-                        return read(file, suite);
+                        StaticKey key = read(file, suite);
+                        if (!IdentityKeys.algorithms(key.privateKey()).equals(sorted(algorithms))) {
+                            throw new IllegalStateException(file + " holds a "
+                                    + IdentityAlgorithm.describe(IdentityKeys.algorithms(key.privateKey()))
+                                    + " identity but the configuration asks for "
+                                    + IdentityAlgorithm.describe(sorted(algorithms)) + ". Change the configuration back,"
+                                    + " or delete the file to create a new identity (clients will be asked to"
+                                    + " trust the new key).");
+                        }
+                        return key;
                     } catch (NoSuchFileException missing) {
-                        StaticKey key = suite.generateIdentity();
+                        StaticKey key = IdentityKeys.generate(algorithms);
                         write(file, key);
                         return key;
                     }
@@ -61,6 +84,10 @@ public final class StaticKeyStore implements IdentityProvider {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private static List<IdentityAlgorithm> sorted(List<IdentityAlgorithm> algorithms) {
+        return algorithms.stream().sorted(java.util.Comparator.comparingInt(IdentityAlgorithm::id)).toList();
     }
 
     private static StaticKey read(Path file, HandshakeSuite suite) throws IOException {

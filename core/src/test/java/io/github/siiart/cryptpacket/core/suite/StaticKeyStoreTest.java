@@ -6,7 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.siiart.cryptpacket.core.crypto.X25519;
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
+import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -34,11 +35,49 @@ class StaticKeyStoreTest {
         NoiseNxSuite suite = new NoiseNxSuite();
         StaticKey created = new StaticKeyStore(directory.resolve("keys")).identityFor(suite);
 
-        assertTrue(Files.exists(directory.resolve("keys").resolve("x25519.key")));
+        assertTrue(Files.exists(directory.resolve("keys").resolve("identity.key")));
         StaticKey reloaded = new StaticKeyStore(directory.resolve("keys")).identityFor(suite);
         assertArrayEquals(created.privateKey(), reloaded.privateKey());
         assertArrayEquals(created.publicKey(), reloaded.publicKey());
-        assertArrayEquals(X25519.fromPrivate(created.privateKey()).publicKey(), created.publicKey());
+        assertArrayEquals(IdentityKeys.fromSecret(created.privateKey()).publicKey(), created.publicKey());
+    }
+
+    @Test
+    void createsTheAlgorithmsItWasGivenAndKeepsThemOnReload() {
+        Path keys = directory.resolve("keys");
+        List<IdentityAlgorithm> both = IdentityAlgorithm.parse("ed25519+ml-dsa-65");
+        StaticKey created = new StaticKeyStore(keys, both).identityFor(new NoiseNxSuite());
+        assertEquals(both, IdentityKeys.algorithms(created.privateKey()));
+
+        StaticKey reloaded = new StaticKeyStore(keys, both).identityFor(new NoiseNxSuite());
+        assertArrayEquals(created.privateKey(), reloaded.privateKey());
+    }
+
+    @Test
+    void aKeyFileWithOtherAlgorithmsIsRefusedAndKept() throws IOException {
+        Path keys = directory.resolve("keys");
+        StaticKey created = new StaticKeyStore(keys).identityFor(new NoiseNxSuite());
+        Path file = keys.resolve("identity.key");
+        String before = Files.readString(file);
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> new StaticKeyStore(keys, IdentityAlgorithm.parse("ed25519")).identityFor(new NoiseNxSuite()));
+
+        assertTrue(refused.getMessage().contains("ml-dsa-65") && refused.getMessage().contains("ed25519"),
+                refused.getMessage());
+        assertEquals(before, Files.readString(file));
+        assertArrayEquals(created.privateKey(), new StaticKeyStore(keys).identityFor(new NoiseNxSuite()).privateKey());
+    }
+
+    @Test
+    void aDeletedKeyFileIsCreatedAgainWithTheConfiguredAlgorithms() throws IOException {
+        Path keys = directory.resolve("keys");
+        new StaticKeyStore(keys).identityFor(new NoiseNxSuite());
+        Files.delete(keys.resolve("identity.key"));
+
+        StaticKey again = new StaticKeyStore(keys, IdentityAlgorithm.parse("ed25519")).identityFor(new NoiseNxSuite());
+
+        assertEquals(IdentityAlgorithm.parse("ed25519"), IdentityKeys.algorithms(again.privateKey()));
     }
 
     @Test
@@ -53,7 +92,7 @@ class StaticKeyStoreTest {
         NoiseNxSuite suite = new NoiseNxSuite();
         Path keys = directory.resolve("keys");
         StaticKey created = new StaticKeyStore(keys).identityFor(suite);
-        Path file = keys.resolve("x25519.key");
+        Path file = keys.resolve("identity.key");
         Files.writeString(file, Files.readString(file).replaceAll("(?m)^public=.*$", "public=AAAA"));
 
         StaticKey reloaded = new StaticKeyStore(keys).identityFor(suite);
@@ -66,7 +105,7 @@ class StaticKeyStoreTest {
         NoiseNxSuite suite = new NoiseNxSuite();
         Path keys = directory.resolve("keys");
         Files.createDirectories(keys);
-        Files.writeString(keys.resolve("x25519.key"), "garbage\n");
+        Files.writeString(keys.resolve("identity.key"), "garbage\n");
 
         assertThrows(IllegalStateException.class, () -> new StaticKeyStore(keys).identityFor(suite));
     }
@@ -76,7 +115,7 @@ class StaticKeyStoreTest {
         NoiseNxSuite suite = new NoiseNxSuite();
         Path keys = directory.resolve("keys");
         new StaticKeyStore(keys).identityFor(suite);
-        Path file = keys.resolve("x25519.key");
+        Path file = keys.resolve("identity.key");
 
         if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
             assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(file));

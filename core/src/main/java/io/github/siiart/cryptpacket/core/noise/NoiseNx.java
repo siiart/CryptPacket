@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * Noise_NX_25519_&lt;cipher&gt;_SHA256 handshake, or its hybrid form
@@ -21,8 +22,8 @@ import java.util.function.Supplier;
  * </pre>
  *
  * The e1 and ekem1 tokens follow the "KEM-based Hybrid Forward Secrecy for Noise" extension
- * (revision 1, unofficial). The server's static key is X25519 in both forms, so only secrecy is
- * post-quantum, not authentication.
+ * (revision 1, unofficial). The static key of the pattern is X25519 and does not identify the server: the suites
+ * put a signature over the handshake hash in the payload of the second message and the client trusts that.
  */
 public final class NoiseNx {
 
@@ -43,6 +44,7 @@ public final class NoiseNx {
     private byte[] remoteKemPublic;
     private byte[] remoteEphemeral;
     private byte[] remoteStatic;
+    private byte[] hashBeforePayload;
     private int step;
     private boolean split;
 
@@ -115,6 +117,15 @@ public final class NoiseNx {
     }
 
     public byte[] writeMessage(byte[] payload) {
+        return writeMessage(hash -> payload);
+    }
+
+    /**
+     * Writes a message whose payload is made from the handshake hash as it stands just before the payload: it covers
+     * every key and ciphertext of the message and of those before it, so something signed over it is bound to this
+     * handshake alone.
+     */
+    public byte[] writeMessage(UnaryOperator<byte[]> payloadFromHash) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         if (initiator && step == 0) {
             ephemeral = ephemeralSource.get();
@@ -124,7 +135,7 @@ public final class NoiseNx {
                 kemEphemeral = kem.generate(kemRandom);
                 out.writeBytes(symmetric.encryptAndHash(kemEphemeral.publicKey()));
             }
-            out.writeBytes(symmetric.encryptAndHash(payload));
+            out.writeBytes(symmetric.encryptAndHash(payloadFromHash.apply(symmetric.handshakeHash())));
         } else if (!initiator && step == 1) {
             ephemeral = ephemeralSource.get();
             out.writeBytes(ephemeral.publicKey());
@@ -137,7 +148,7 @@ public final class NoiseNx {
             }
             out.writeBytes(symmetric.encryptAndHash(staticKey.publicKey()));
             symmetric.mixKey(X25519.agree(staticKey.privateKey(), remoteEphemeral));
-            out.writeBytes(symmetric.encryptAndHash(payload));
+            out.writeBytes(symmetric.encryptAndHash(payloadFromHash.apply(symmetric.handshakeHash())));
         } else {
             throw new CryptoException("unexpected write at step " + step);
         }
@@ -155,6 +166,7 @@ public final class NoiseNx {
             if (kem != null) {
                 remoteKemPublic = symmetric.decryptAndHash(Arrays.copyOfRange(message, DH_LENGTH, end));
             }
+            hashBeforePayload = symmetric.handshakeHash();
             payload = symmetric.decryptAndHash(Arrays.copyOfRange(message, end, message.length));
         } else if (initiator && step == 1) {
             int staticStart = DH_LENGTH + (kem == null ? 0 : kem.ciphertextLength() + CipherState.TAG_LENGTH);
@@ -169,12 +181,21 @@ public final class NoiseNx {
             }
             remoteStatic = symmetric.decryptAndHash(Arrays.copyOfRange(message, staticStart, staticEnd));
             symmetric.mixKey(X25519.agree(ephemeral.privateKey(), remoteStatic));
+            hashBeforePayload = symmetric.handshakeHash();
             payload = symmetric.decryptAndHash(Arrays.copyOfRange(message, staticEnd, message.length));
         } else {
             throw new CryptoException("unexpected read at step " + step);
         }
         step++;
         return payload;
+    }
+
+    /** The handshake hash as it stood before the payload of the last message read; what the sender made it from. */
+    public byte[] hashBeforePayload() {
+        if (hashBeforePayload == null) {
+            throw new CryptoException("no message read yet");
+        }
+        return hashBeforePayload.clone();
     }
 
     public boolean isComplete() {

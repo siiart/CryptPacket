@@ -46,7 +46,7 @@ class MessagesTest {
 
     @Test
     void rejectsZeroSuiteCount() {
-        assertBad(() -> Messages.decodeHello(new byte[] {1, 0}));
+        assertBad(() -> Messages.decodeHello(new byte[] {Messages.PROTOCOL_VERSION, 0}));
     }
 
     @Test
@@ -72,9 +72,9 @@ class MessagesTest {
 
     @Test
     void futureVersionHelloIsNotParsed() throws HandshakeException {
-        byte[] future = {2, (byte) 0xff, (byte) 0xff};
+        byte[] future = {Messages.PROTOCOL_VERSION + 1, (byte) 0xff, (byte) 0xff};
         Messages.Hello hello = Messages.decodeHello(future);
-        assertEquals(2, hello.version());
+        assertEquals(Messages.PROTOCOL_VERSION + 1, hello.version());
         assertEquals(List.of(), hello.suites());
 
         ClientNegotiator client = new ClientNegotiator(SuiteRegistry.defaults(), ClientPolicy.defaults(),
@@ -86,7 +86,7 @@ class MessagesTest {
     @Test
     void rejectsEmptyHello() {
         assertBad(() -> Messages.decodeHello(new byte[0]));
-        assertBad(() -> Messages.decodeHello(new byte[] {1}));
+        assertBad(() -> Messages.decodeHello(new byte[] {Messages.PROTOCOL_VERSION}));
     }
     private static void assertBad(org.junit.jupiter.api.function.Executable executable) {
         HandshakeException e = assertThrows(HandshakeException.class, executable);
