@@ -26,7 +26,9 @@ param(
     [switch]$Online,
     # Instead of the normal checks (-Target fabric only): configurations the mod cannot load, and a server whose
     # connections cannot be hooked; the server must stop when encryption is, or may be, required.
-    [switch]$FailClosed
+    [switch]$FailClosed,
+    # The identity algorithms of the server (ml-dsa-65, ed25519, ml-dsa-65+ed25519); the plugin default when empty.
+    [string]$Identity = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -115,6 +117,7 @@ function Start-Server([bool]$require, [string]$configText, [switch]$NoWait) {
     if (-not $configText) {
         $configText = "suites:`n  - noise-nxhfs-25519+mlkem768-chachapoly-sha256`n  - noise-nx-25519-chachapoly-sha256`n  - noise-nx-25519-aesgcm-sha256`nrequire-encryption: $value`n"
     }
+    if ($Identity -and $configText -match '^suites:') { $configText += "identity: $Identity`n" }
     if ($Target -eq "fabric") {
         # -FailClosed passes TOML text directly (it must be able to be invalid TOML).
         $toml = if ($configText -match '^suites:|^require-encryption:') { ConvertTo-Toml $configText } else { $configText }
