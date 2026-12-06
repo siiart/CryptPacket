@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
 import io.github.siiart.cryptpacket.core.HandshakeException;
 import io.github.siiart.cryptpacket.core.HandshakeException.Reason;
 import io.github.siiart.cryptpacket.core.record.RecordCipher;
@@ -29,7 +31,7 @@ class NegotiationTest {
     private static final String SERVER_ID = "play.example.com:25565";
 
     private final SuiteRegistry registry = SuiteRegistry.of(new NoiseNxSuite(SUITE_A), new NoiseNxSuite(SUITE_B));
-    private final StaticKey identity = new NoiseNxSuite().generateIdentity();
+    private final StaticKey identity = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
 
     private ServerNegotiator server(List<String> offered, StaticKey key) {
         return new ServerNegotiator(registry, offered, (HandshakeSuite suite) -> key);
@@ -88,7 +90,7 @@ class NegotiationTest {
         InMemoryTrustStore trust = new InMemoryTrustStore();
         run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A), true, trust), h -> h);
 
-        StaticKey other = new NoiseNxSuite().generateIdentity();
+        StaticKey other = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
         HandshakeException e = assertThrows(HandshakeException.class,
                 () -> run(server(List.of(SUITE_A), other), client(List.of(SUITE_A), true, trust), h -> h));
         assertEquals(Reason.KEY_CHANGED, e.reason());
@@ -221,7 +223,7 @@ class NegotiationTest {
         InMemoryTrustStore trust = new InMemoryTrustStore();
         run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A), true, trust), h -> h);
 
-        ServerNegotiator server = server(List.of(SUITE_A), new NoiseNxSuite().generateIdentity());
+        ServerNegotiator server = server(List.of(SUITE_A), IdentityKeys.generate(IdentityAlgorithm.DEFAULT));
         ClientNegotiator client = client(List.of(SUITE_A), true, trust);
         byte[] query2 = server.onSelection(client.onHello(server.hello()));
 
@@ -326,7 +328,7 @@ class NegotiationTest {
     void doesNotPinAnotherSuiteForAServerWithAnExistingPin() throws HandshakeException {
         InMemoryTrustStore trust = new InMemoryTrustStore();
         run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h);
-        StaticKey other = new NoiseNxSuite().generateIdentity();
+        StaticKey other = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
 
         HandshakeException e = assertThrows(HandshakeException.class,
                 () -> run(server(List.of(SUITE_B), other), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h));
@@ -374,7 +376,7 @@ class NegotiationTest {
         InMemoryTrustStore trust = new InMemoryTrustStore();
         run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h);
         run(server(List.of(SUITE_B), identity), client(List.of(SUITE_A, SUITE_B), true, trust), h -> h);
-        StaticKey rotated = new NoiseNxSuite().generateIdentity();
+        StaticKey rotated = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
 
         trust.replace(SERVER_ID, SUITE_A, Fingerprint.of(rotated.publicKey()));
 
@@ -402,7 +404,7 @@ class NegotiationTest {
     void keyChangeCarriesBothFingerprintsAndCanBeApproved() throws HandshakeException {
         InMemoryTrustStore trust = new InMemoryTrustStore();
         run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A), true, trust), h -> h);
-        StaticKey other = new NoiseNxSuite().generateIdentity();
+        StaticKey other = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
 
         HandshakeException e = assertThrows(HandshakeException.class,
                 () -> run(server(List.of(SUITE_A), other), client(List.of(SUITE_A), true, trust), h -> h));
@@ -423,7 +425,7 @@ class NegotiationTest {
         trust.pinIfAbsent(SERVER_ID, SUITE_A, Fingerprint.of(identity.publicKey()));
         run(server(List.of(SUITE_A), identity), client(List.of(SUITE_A), false, trust), h -> h);
 
-        StaticKey other = new NoiseNxSuite().generateIdentity();
+        StaticKey other = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
         HandshakeException e = assertThrows(HandshakeException.class,
                 () -> run(server(List.of(SUITE_A), other), client(List.of(SUITE_A), false, trust), h -> h));
         assertEquals(Reason.KEY_CHANGED, e.reason());

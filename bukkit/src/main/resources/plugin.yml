@@ -9,7 +9,7 @@ load: STARTUP
 commands:
   cryptpacket:
     description: Shows the CryptPacket key fingerprints
-    usage: /cryptpacket info
+    usage: /cryptpacket
     permission: cryptpacket.admin
 permissions:
   cryptpacket.admin:

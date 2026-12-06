@@ -60,7 +60,7 @@ Pins are stored in `config/cryptpacket/trust.json`.
 ## For server owners
 
 1. Put the jar in `plugins` (a plugin) or in `mods` (a Fabric or NeoForge server; Fabric also needs Fabric API), and start the server.
-2. The log shows the key fingerprint. `/cryptpacket info` (permission `cryptpacket.admin`) prints it again; a Fabric or NeoForge server has no command, so read the log. Publish it so players can compare.
+2. The log shows the key fingerprint. `/cryptpacket` (permission `cryptpacket.admin`) prints it again; a Fabric or NeoForge server has no command, so read the log. Publish it so players can compare.
 3. Optionally edit the config and restart:
 
 ```yaml
@@ -195,7 +195,7 @@ RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化よ
 ## サーバー管理者向け
 
 1. jar を `plugins`（プラグイン）か `mods`（Fabric / NeoForge サーバー。Fabric では Fabric API も必要）に入れて、サーバーを起動します。
-2. ログに鍵の指紋が表示されます。`/cryptpacket info`（権限 `cryptpacket.admin`）でも確認できます（Fabric サーバーと NeoForge サーバーにはコマンドがないので、ログを見てください）。プレイヤーが照合できるように公開してください。
+2. ログに鍵の指紋が表示されます。`/cryptpacket`（権限 `cryptpacket.admin`）でも確認できます（Fabric サーバーと NeoForge サーバーにはコマンドがないので、ログを見てください）。プレイヤーが照合できるように公開してください。
 3. 必要に応じて設定を編集し、再起動します。
 
 ```yaml

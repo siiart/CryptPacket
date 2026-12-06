@@ -49,17 +49,26 @@ public enum IdentityAlgorithm {
         return signatureLength;
     }
 
+    // A switch with no default: a new algorithm does not compile until each of these handles it.
     byte[] publicKey(byte[] seed) {
-        return this == ML_DSA_65 ? MlDsa.publicKey(seed) : Ed25519.publicKey(seed);
+        return switch (this) {
+            case ML_DSA_65 -> MlDsa.publicKey(seed);
+            case ED25519 -> Ed25519.publicKey(seed);
+        };
     }
 
     UnaryOperator<byte[]> signer(byte[] seed) {
-        return this == ML_DSA_65 ? MlDsa.signer(seed) : Ed25519.signer(seed);
+        return switch (this) {
+            case ML_DSA_65 -> MlDsa.signer(seed);
+            case ED25519 -> Ed25519.signer(seed);
+        };
     }
 
     boolean verify(byte[] publicKey, byte[] message, byte[] signature) {
-        return this == ML_DSA_65 ? MlDsa.verify(publicKey, message, signature)
-                : Ed25519.verify(publicKey, message, signature);
+        return switch (this) {
+            case ML_DSA_65 -> MlDsa.verify(publicKey, message, signature);
+            case ED25519 -> Ed25519.verify(publicKey, message, signature);
+        };
     }
 
     static IdentityAlgorithm fromId(int id) {

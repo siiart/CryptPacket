@@ -60,7 +60,7 @@ Pins are stored in `config/cryptpacket/trust.json`.
 ## For server owners
 
 1. Put the jar in `plugins` (a plugin) or in `mods` (a Fabric or NeoForge server; Fabric also needs Fabric API), and start the server.
-2. The log shows the key fingerprint. `/cryptpacket info` (permission `cryptpacket.admin`) prints it again; a Fabric or NeoForge server has no command, so read the log. Publish it so players can compare.
+2. The log shows the key fingerprint. `/cryptpacket` (permission `cryptpacket.admin`) prints it again; a Fabric or NeoForge server has no command, so read the log. Publish it so players can compare.
 3. Optionally edit the config and restart:
 
 ```yaml
@@ -160,7 +160,7 @@ require-encryption = false
 show-in-server-list = true
 ```
 
-`/cryptpacket info` prints the fingerprints together with the current `require-encryption` value.
+`/cryptpacket` prints the identity algorithms in use and the current `require-encryption` value, then the fingerprints. The algorithms come from `keys/identity.key`, so they differ from the config when the config was changed after the file was created.
 
 The plugin is compiled against Velocity API 3.5.1 with `--release 21`. It needs a Java 21 or newer runtime.
 
@@ -184,7 +184,7 @@ The plugin uses the BungeeCord API `ProxyServer.Unsafe#setFrontendChannelInitial
 
 The jar is the same as the client's. On a dedicated server the mod puts the same Netty handler in front of every connection as the Paper plugin does (see above); it changes no Minecraft class, and finds the server's list of listening channels by its type. A single-player world or a LAN game does not use it.
 
-- `config/cryptpacket/server.toml` is written on the first start, and the keys are kept in `config/cryptpacket/keys/`. The fingerprints are in the log; there is no `/cryptpacket info`.
+- `config/cryptpacket/server.toml` is written on the first start, and the keys are kept in `config/cryptpacket/keys/`. The fingerprints are in the log; there is no `/cryptpacket`.
 - If the config cannot be read, or the connections cannot be hooked, and encryption is, or may be, required, the server stops rather than let players in unencrypted. Otherwise an error is logged and logins continue unencrypted.
 - The warning about proxies under [Bukkit servers](#bukkit-servers) applies too: do not install it on a backend that only a proxy connects to.
 - Fabric needs Fabric API. NeoForge needs no other mod; the libraries are copied into the jar.

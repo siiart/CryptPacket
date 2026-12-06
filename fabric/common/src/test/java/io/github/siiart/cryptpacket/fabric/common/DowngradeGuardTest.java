@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
 import io.github.siiart.cryptpacket.core.netty.RecordLayer;
 import io.github.siiart.cryptpacket.core.suite.HandshakeSuite;
 import io.github.siiart.cryptpacket.core.suite.NoiseNxSuite;
@@ -48,7 +50,7 @@ class DowngradeGuardTest {
     private static EmbeddedChannel encrypted(EmbeddedChannel channel) throws Exception {
         NoiseNxSuite suite = new NoiseNxSuite();
         HandshakeSuite.ClientSession client = suite.newClient(new byte[] {1});
-        HandshakeSuite.ServerSession server = suite.newServer(new byte[] {1}, suite.generateIdentity());
+        HandshakeSuite.ServerSession server = suite.newServer(new byte[] {1}, IdentityKeys.generate(IdentityAlgorithm.DEFAULT));
         client.receive(server.respond(client.firstMessage()));
         RecordLayer.installDecoder(channel.pipeline(), client.transport());
         return channel;

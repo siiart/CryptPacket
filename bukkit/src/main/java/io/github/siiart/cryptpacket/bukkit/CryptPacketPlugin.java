@@ -64,7 +64,7 @@ public final class CryptPacketPlugin extends JavaPlugin {
         }
         PluginCommand command = getCommand("cryptpacket");
         if (command != null) {
-            command.setExecutor(new InfoCommand(state.fingerprints(), config.requireEncryption(), intercepting));
+            command.setExecutor(new InfoCommand(state.fingerprints(), state.identity(), config.requireEncryption(), intercepting));
         }
     }
 

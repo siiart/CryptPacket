@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
 import io.github.siiart.cryptpacket.core.negotiation.ServerNegotiator;
 import io.github.siiart.cryptpacket.core.suite.NoiseNxSuite;
 import io.github.siiart.cryptpacket.core.suite.StaticKey;
@@ -35,7 +37,7 @@ class ChannelInjectorTest {
     @BeforeEach
     void setUp() {
         SuiteRegistry registry = SuiteRegistry.defaults();
-        StaticKey identity = new NoiseNxSuite().generateIdentity();
+        StaticKey identity = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
         ServerNegotiator negotiator = new ServerNegotiator(registry, List.of(NoiseNxSuite.DEFAULT_ID), s -> identity);
         injector = new ChannelInjector(channel ->
                 new LoginInterceptor(() -> negotiator, false, (outcome, detail) -> { }));

@@ -2,7 +2,7 @@
 # directly or through the Velocity plugin. Requires Docker Desktop. Offline mode backend.
 #   -Mode mod      the CryptPacket client encrypts and joins the world (production-like runtime, harness build)
 #   -Mode vanilla  a client without any mod joins (the vanilla fallback)
-# The server log is checked for errors after the clients, a /cryptpacket info command and a graceful stop.
+# The server log is checked for errors after the clients, a /cryptpacket command and a graceful stop.
 #
 #   -Proxy velocity   the clients connect to Velocity (port 25565), which forwards to the server
 #   -ProxyRequires    "require-encryption = true" on the proxy
@@ -132,8 +132,8 @@ try {
     }
 
     $ErrorActionPreference = "Continue"
-    $info = docker compose -f $compose --profile paper exec -T paper rcon-cli "cryptpacket info" 2>&1 | Out-String
-    Assert-That "/cryptpacket info answers" ($info -match "SHA256:")
+    $info = docker compose -f $compose --profile paper exec -T paper rcon-cli "cryptpacket" 2>&1 | Out-String
+    Assert-That "/cryptpacket answers" ($info -match "SHA256:")
     docker compose -f $compose --profile paper stop paper 2>&1 | Out-Null
     $logs = Get-Logs
     Assert-That "the plugin is disabled cleanly at shutdown" ($logs -match "Disabling CryptPacket")

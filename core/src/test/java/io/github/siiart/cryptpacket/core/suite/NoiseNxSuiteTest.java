@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.siiart.cryptpacket.core.HandshakeException;
 import io.github.siiart.cryptpacket.core.HandshakeException.Reason;
@@ -22,7 +23,7 @@ class NoiseNxSuiteTest {
     @Test
     void serverRejectsPayloadInFirstMessage() {
         byte[] first = NoiseNx.initiator(PROLOGUE).writeMessage(new byte[] {1});
-        HandshakeSuite.ServerSession server = suite.newServer(PROLOGUE, suite.generateIdentity());
+        HandshakeSuite.ServerSession server = suite.newServer(PROLOGUE, IdentityKeys.generate(IdentityAlgorithm.DEFAULT));
 
         HandshakeException e = assertThrows(HandshakeException.class, () -> server.respond(first));
         assertEquals(Reason.BAD_MESSAGE, e.reason());
@@ -31,7 +32,7 @@ class NoiseNxSuiteTest {
     @Test
     void aesGcmSuiteCompletesAHandshakeAndProtectsRecords() throws HandshakeException {
         NoiseNxSuite aes = NoiseNxSuite.aesGcm();
-        StaticKey identity = aes.generateIdentity();
+        StaticKey identity = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
         HandshakeSuite.ClientSession client = aes.newClient(PROLOGUE);
         HandshakeSuite.ServerSession server = aes.newServer(PROLOGUE, identity);
 
@@ -45,7 +46,7 @@ class NoiseNxSuiteTest {
 
     @Test
     void theTwoCipherSuitesDoNotInteroperate() throws HandshakeException {
-        StaticKey identity = suite.generateIdentity();
+        StaticKey identity = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
         byte[] first = NoiseNxSuite.aesGcm().newClient(PROLOGUE).firstMessage();
         HandshakeSuite.ServerSession server = suite.newServer(PROLOGUE, identity);
         HandshakeSuite.ClientSession client = NoiseNxSuite.aesGcm().newClient(PROLOGUE);
@@ -57,7 +58,7 @@ class NoiseNxSuiteTest {
     @Test
     void serverAcceptsEmptyFirstMessage() throws HandshakeException {
         byte[] first = NoiseNx.initiator(PROLOGUE).writeMessage(new byte[0]);
-        HandshakeSuite.ServerSession server = suite.newServer(PROLOGUE, suite.generateIdentity());
+        HandshakeSuite.ServerSession server = suite.newServer(PROLOGUE, IdentityKeys.generate(IdentityAlgorithm.DEFAULT));
 
         assertNotNull(server.respond(first));
     }
@@ -82,7 +83,7 @@ class NoiseNxSuiteTest {
     @Test
     void aMessageChangedOnTheWayIsRejected() throws HandshakeException {
         HandshakeSuite.ClientSession client = suite.newClient(PROLOGUE);
-        HandshakeSuite.ServerSession server = suite.newServer(PROLOGUE, suite.generateIdentity());
+        HandshakeSuite.ServerSession server = suite.newServer(PROLOGUE, IdentityKeys.generate(IdentityAlgorithm.DEFAULT));
         byte[] reply = server.respond(client.firstMessage());
         reply[reply.length / 2] ^= 1;
 
@@ -90,24 +91,55 @@ class NoiseNxSuiteTest {
     }
 
     @Test
-    void aSignatureFromAnotherHandshakeDoesNotPassForThisOne() throws HandshakeException {
+    void aSignatureFromAnotherHandshakeDoesNotPassForThisOne() {
         // A server that really holds the identity signed some other handshake; an attacker repeats that signature
         // and the identity in a handshake of its own with this client.
-        StaticKey victim = suite.generateIdentity();
+        StaticKey victim = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
         byte[] oldSignatures = IdentityKeys.sign(victim.privateKey(), "another handshake".getBytes(StandardCharsets.US_ASCII));
-        byte[] publicPart = victim.publicKey();
-        byte[] payload = new byte[2 + publicPart.length + oldSignatures.length];
-        payload[0] = (byte) (publicPart.length >>> 8);
-        payload[1] = (byte) publicPart.length;
-        System.arraycopy(publicPart, 0, payload, 2, publicPart.length);
-        System.arraycopy(oldSignatures, 0, payload, 2 + publicPart.length, oldSignatures.length);
 
-        HandshakeSuite.ClientSession client = suite.newClient(PROLOGUE);
-        NoiseNx attacker = NoiseNx.responder(PROLOGUE, io.github.siiart.cryptpacket.core.crypto.X25519.generate());
-        attacker.readMessage(client.firstMessage());
-        byte[] reply = attacker.writeMessage(payload);
+        HandshakeException e = receiveFromServerSending(withIdentity(victim.publicKey(), oldSignatures));
 
-        assertThrows(HandshakeException.class, () -> client.receive(reply));
+        assertEquals(Reason.BAD_MESSAGE, e.reason());
+        assertTrue(e.getMessage().contains("signature") && e.getMessage().contains("not valid"), e.getMessage());
+    }
+
+    @Test
+    void anIdentityWithAnAlgorithmTheClientDoesNotKnowIsRejectedWithTheReason() {
+        // One key of algorithm id 99, no signatures: what a newer server could send.
+        byte[] identity = {1, 99, 0, 0};
+        HandshakeException e = receiveFromServerSending(withIdentity(identity, new byte[0]));
+
+        assertEquals(Reason.BAD_MESSAGE, e.reason());
+        assertTrue(e.getMessage().contains("unknown identity algorithm (99)"), e.getMessage());
+    }
+
+    @Test
+    void aTruncatedOrMissingIdentityIsRejectedWithTheReason() {
+        assertTrue(receiveFromServerSending(new byte[0]).getMessage().contains("identity missing"));
+        // Says it holds 2000 bytes of identity and then stops.
+        assertTrue(receiveFromServerSending(new byte[] {0x07, (byte) 0xD0, 1}).getMessage().contains("truncated"));
+    }
+
+    private static byte[] withIdentity(byte[] identity, byte[] signatures) {
+        byte[] payload = new byte[2 + identity.length + signatures.length];
+        payload[0] = (byte) (identity.length >>> 8);
+        payload[1] = (byte) identity.length;
+        System.arraycopy(identity, 0, payload, 2, identity.length);
+        System.arraycopy(signatures, 0, payload, 2 + identity.length, signatures.length);
+        return payload;
+    }
+
+    /** A client receives a second message that carries {@code payload}, from a peer that is not a real server. */
+    private HandshakeException receiveFromServerSending(byte[] payload) {
+        try {
+            HandshakeSuite.ClientSession client = suite.newClient(PROLOGUE);
+            NoiseNx attacker = NoiseNx.responder(PROLOGUE, io.github.siiart.cryptpacket.core.crypto.X25519.generate());
+            attacker.readMessage(client.firstMessage());
+            byte[] reply = attacker.writeMessage(payload);
+            return assertThrows(HandshakeException.class, () -> client.receive(reply));
+        } catch (HandshakeException e) {
+            throw new AssertionError(e);
+        }
     }
 
     @Test

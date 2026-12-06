@@ -22,8 +22,6 @@ public interface HandshakeSuite {
      */
     String identityType();
 
-    StaticKey generateIdentity();
-
     /** Rebuilds an identity from its private key; throws {@link IllegalArgumentException} if it is invalid. */
     StaticKey identityFromPrivate(byte[] privateKey);
 

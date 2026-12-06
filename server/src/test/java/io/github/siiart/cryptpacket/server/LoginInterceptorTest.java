@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
 import io.github.siiart.cryptpacket.core.HandshakeException;
 import io.github.siiart.cryptpacket.core.negotiation.ClientNegotiator;
 import io.github.siiart.cryptpacket.core.negotiation.ClientPolicy;
@@ -70,7 +72,7 @@ class LoginInterceptorTest {
     @BeforeEach
     void setUp() {
         SuiteRegistry registry = SuiteRegistry.defaults();
-        StaticKey identity = new NoiseNxSuite().generateIdentity();
+        StaticKey identity = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
         server = new ServerNegotiator(registry, List.of(NoiseNxSuite.DEFAULT_ID), suite -> identity);
         client = new ClientNegotiator(registry, ClientPolicy.defaults(), new InMemoryTrustStore(), "server");
     }

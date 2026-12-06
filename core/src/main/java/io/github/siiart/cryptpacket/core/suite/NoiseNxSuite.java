@@ -5,7 +5,6 @@ import io.github.siiart.cryptpacket.core.HandshakeException.Reason;
 import io.github.siiart.cryptpacket.core.crypto.CryptoException;
 import io.github.siiart.cryptpacket.core.crypto.MlKem;
 import io.github.siiart.cryptpacket.core.crypto.X25519;
-import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
 import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
 import io.github.siiart.cryptpacket.core.noise.NoiseCipher;
 import io.github.siiart.cryptpacket.core.noise.NoiseNx;
@@ -82,12 +81,6 @@ public final class NoiseNxSuite implements HandshakeSuite {
     @Override
     public String id() {
         return id;
-    }
-
-    /** A new identity with the default algorithm (ML-DSA-65). */
-    @Override
-    public StaticKey generateIdentity() {
-        return IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
     }
 
     @Override

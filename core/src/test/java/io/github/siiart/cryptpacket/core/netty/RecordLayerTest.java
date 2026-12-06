@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
 import io.github.siiart.cryptpacket.core.HandshakeException;
 import io.github.siiart.cryptpacket.core.record.RecordCipher;
 import io.github.siiart.cryptpacket.core.suite.HandshakeSuite;
@@ -50,7 +52,7 @@ class RecordLayerTest {
         NoiseNxSuite suite = new NoiseNxSuite();
         byte[] prologue = "test".getBytes(StandardCharsets.US_ASCII);
         HandshakeSuite.ClientSession client = suite.newClient(prologue);
-        HandshakeSuite.ServerSession server = suite.newServer(prologue, suite.generateIdentity());
+        HandshakeSuite.ServerSession server = suite.newServer(prologue, IdentityKeys.generate(IdentityAlgorithm.DEFAULT));
         client.receive(server.respond(client.firstMessage()));
         RecordCipher clientCipher = client.transport();
         RecordCipher serverCipher = server.transport();
@@ -61,7 +63,7 @@ class RecordLayerTest {
         RecordLayer.install(serverChannel.pipeline(), serverCipher);
 
         HandshakeSuite.ClientSession sender = suite.newClient(prologue);
-        HandshakeSuite.ServerSession receiver = suite.newServer(prologue, suite.generateIdentity());
+        HandshakeSuite.ServerSession receiver = suite.newServer(prologue, IdentityKeys.generate(IdentityAlgorithm.DEFAULT));
         sender.receive(receiver.respond(sender.firstMessage()));
         senderCipher = sender.transport();
         receiverCipher = receiver.transport();
@@ -109,7 +111,7 @@ class RecordLayerTest {
         NoiseNxSuite suite = NoiseNxSuite.aesGcm();
         byte[] prologue = "aes".getBytes(StandardCharsets.US_ASCII);
         HandshakeSuite.ClientSession client = suite.newClient(prologue);
-        HandshakeSuite.ServerSession server = suite.newServer(prologue, suite.generateIdentity());
+        HandshakeSuite.ServerSession server = suite.newServer(prologue, IdentityKeys.generate(IdentityAlgorithm.DEFAULT));
         client.receive(server.respond(client.firstMessage()));
         clientChannel = new EmbeddedChannel();
         serverChannel = new EmbeddedChannel();
@@ -225,7 +227,7 @@ class RecordLayerTest {
         NoiseNxSuite suite = new NoiseNxSuite();
         byte[] prologue = "deferred".getBytes(StandardCharsets.US_ASCII);
         HandshakeSuite.ClientSession client = suite.newClient(prologue);
-        HandshakeSuite.ServerSession server = suite.newServer(prologue, suite.generateIdentity());
+        HandshakeSuite.ServerSession server = suite.newServer(prologue, IdentityKeys.generate(IdentityAlgorithm.DEFAULT));
         client.receive(server.respond(client.firstMessage()));
         EmbeddedChannel channel = new EmbeddedChannel();
         RecordLayer.installEncoderAfterNextWrite(channel.pipeline(), client.transport());

@@ -58,7 +58,7 @@ public final class CryptPacketPlugin {
                     logger.info("suite {} key fingerprint {}", id, fingerprint));
             server.getCommandManager().register(
                     server.getCommandManager().metaBuilder("cryptpacket").plugin(this).build(),
-                    new InfoCommand(state.fingerprints(), config.requireEncryption()));
+                    new InfoCommand(state.fingerprints(), state.identity(), config.requireEncryption()));
             active = state;
         } catch (ConfigException | RuntimeException e) {
             refuseLogins = TomlConfig.mayRequireEncryption(file);

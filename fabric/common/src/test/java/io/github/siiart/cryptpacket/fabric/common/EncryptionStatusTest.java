@@ -3,6 +3,8 @@ package io.github.siiart.cryptpacket.fabric.common;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
 import io.github.siiart.cryptpacket.core.HandshakeException;
 import io.github.siiart.cryptpacket.core.negotiation.ClientPolicy;
 import io.github.siiart.cryptpacket.core.negotiation.ServerNegotiator;
@@ -35,7 +37,7 @@ class EncryptionStatusTest {
     void reportsTheNegotiatedSuiteOfAnEncryptedConnection() throws HandshakeException {
         SuiteRegistry registry = SuiteRegistry.of(new NoiseNxSuite());
         ServerNegotiator server = new ServerNegotiator(registry, List.of(SUITE),
-                suite -> new NoiseNxSuite().generateIdentity());
+                suite -> IdentityKeys.generate(IdentityAlgorithm.DEFAULT));
         ClientLoginFlow flow = new ClientLoginFlow(registry, new ClientPolicy(List.of(SUITE), true),
                 new InMemoryTrustStore(), "example.com:25565", new PendingApproval(System::nanoTime));
         EmbeddedChannel channel = new EmbeddedChannel();

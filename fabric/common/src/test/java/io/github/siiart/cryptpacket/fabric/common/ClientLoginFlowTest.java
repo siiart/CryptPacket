@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.siiart.cryptpacket.core.identity.IdentityKeys;
+import io.github.siiart.cryptpacket.core.identity.IdentityAlgorithm;
 import io.github.siiart.cryptpacket.core.HandshakeException;
 import io.github.siiart.cryptpacket.core.HandshakeException.Reason;
 import io.github.siiart.cryptpacket.core.negotiation.ClientPolicy;
@@ -38,7 +40,7 @@ class ClientLoginFlowTest {
     }
 
     private final SuiteRegistry registry = SuiteRegistry.of(new NoiseNxSuite(SUITE_A), new NoiseNxSuite(SUITE_B));
-    private final StaticKey identity = new NoiseNxSuite().generateIdentity();
+    private final StaticKey identity = IdentityKeys.generate(IdentityAlgorithm.DEFAULT);
     private final InMemoryTrustStore trust = new InMemoryTrustStore();
     private final PendingApproval approvals = new PendingApproval(System::nanoTime);
 

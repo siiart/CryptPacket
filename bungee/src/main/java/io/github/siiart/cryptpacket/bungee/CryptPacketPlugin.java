@@ -68,7 +68,7 @@ public final class CryptPacketPlugin extends Plugin {
             }
         }
         getProxy().getPluginManager().registerCommand(this,
-                new InfoCommand(state.fingerprints(), config.requireEncryption(), intercepting));
+                new InfoCommand(state.fingerprints(), state.identity(), config.requireEncryption(), intercepting));
     }
 
     @Override

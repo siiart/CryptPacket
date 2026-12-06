@@ -202,7 +202,11 @@ public final class NoiseNx {
         return step == 2;
     }
 
-    /** The peer's static key; available to the initiator once the second message is read. */
+    /**
+     * The peer's static key of the pattern; available to the initiator once the second message is read. The suites
+     * do not use it to identify the server (they verify a signature, see {@code NoiseNxSuite}); it is here for the
+     * pattern itself and its tests.
+     */
     public byte[] remoteStatic() {
         if (remoteStatic == null) {
             throw new CryptoException("remote static key not available");

@@ -35,6 +35,7 @@ class CryptPacketServerTest {
                 warnings::add);
 
         assertEquals(first.fingerprints(), second.fingerprints());
+        assertEquals("ml-dsa-65", second.identity());
         assertEquals(before, Files.readString(file));
         assertEquals(1, warnings.size());
         assertTrue(warnings.get(0).contains("identity.key"), warnings.get(0));
