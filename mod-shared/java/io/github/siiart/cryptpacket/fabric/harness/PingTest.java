@@ -20,14 +20,16 @@ import org.slf4j.LoggerFactory;
 /**
  * With {@code -Dcryptpacket.pingTest=true}: shows the server list with the server joined before, the same one under
  * an address it was never joined by and a server without the plugin, and takes screenshots of the ping bars and
- * their tooltips. Join {@code localhost:25565} (or the {@code autoconnect} address) with the same config directory
- * first, so that its key is saved. {@code cryptpacket.pingPlain} is the address of the server without the plugin.
+ * their tooltips. Join {@code localhost:25565} with the same config directory first, so that its key is saved.
+ * {@code cryptpacket.pingServer} (default: the {@code autoconnect} address) names another address for that server and
+ * {@code cryptpacket.pingPlain} the one without the plugin.
  */
 public final class PingTest {
 
     private static final Logger LOG = LoggerFactory.getLogger("cryptpacket-harness");
     private static int ticks;
-    private static final String JOINED = System.getProperty("cryptpacket.autoconnect", "localhost:25565");
+    private static final String JOINED = System.getProperty("cryptpacket.pingServer",
+            System.getProperty("cryptpacket.autoconnect", "localhost:25565"));
     private static final String PLAIN = System.getProperty("cryptpacket.pingPlain", "localhost:25567");
 
     private PingTest() {

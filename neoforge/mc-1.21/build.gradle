@@ -34,7 +34,7 @@ repositories {
 // -PwithHarness=true keeps the development harness in the jar (verification builds only; never publish it).
 def withHarness = providers.gradleProperty('withHarness').map { it.toBoolean() }.getOrElse(false)
 
-def passthrough = ['configDir', 'simulateHookFailure', 'autoconnect', 'pin', 'uiTest', 'approvalTest', 'pingTest', 'pingPlain'].collectEntries {
+def passthrough = ['configDir', 'simulateHookFailure', 'autoconnect', 'pin', 'uiTest', 'approvalTest', 'pingTest', 'pingServer', 'pingPlain', 'modList'].collectEntries {
 	[it, System.getProperty("cryptpacket.${it}")]
 }.findAll { it.value != null }
 

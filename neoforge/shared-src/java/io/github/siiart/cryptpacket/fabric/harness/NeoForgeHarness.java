@@ -3,11 +3,16 @@ package io.github.siiart.cryptpacket.fabric.harness;
 import io.github.siiart.cryptpacket.core.suite.NoiseNxSuite;
 import io.github.siiart.cryptpacket.fabric.CryptPacketClient;
 import io.github.siiart.cryptpacket.fabric.common.ServerId;
+import java.lang.reflect.Method;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
+import io.github.siiart.cryptpacket.fabric.McCompat;
+import net.minecraft.client.gui.components.AbstractSelectionList;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -49,6 +54,68 @@ public final class NeoForgeHarness {
         if (Boolean.getBoolean("cryptpacket.pingTest")) {
             PingTest.install(ticker);
         }
+        if (Boolean.getBoolean("cryptpacket.modList")) {
+            ticker.accept(NeoForgeHarness::modList);
+        }
+    }
+
+    // Shows NeoForge's Mods screen with CryptPacket selected, to look at the icon of mods.toml. The screen is a
+    // different class from NeoForge 26.3 on, so everything is reached by reflection.
+    private static void modList(Minecraft client) {
+        ticks++;
+        Screen screen = HarnessCompat.currentScreen(client);
+        try {
+            if (ticks == 300 && screen != null) {
+                Class<?> type;
+                try {
+                    type = Class.forName("net.neoforged.neoforge.client.gui.modlist.ModListScreen");
+                    screen = (Screen) type.getMethod("create", Screen.class).invoke(null, new TitleScreen());
+                } catch (ClassNotFoundException older) {
+                    type = Class.forName("net.neoforged.neoforge.client.gui.ModListScreen");
+                    screen = (Screen) type.getConstructor(Screen.class).newInstance(new TitleScreen());
+                }
+                McCompat.showScreen(client, screen);
+            } else if (ticks == 340 && screen != null) {
+                select(screen);
+            } else if (ticks == 420 && screen != null) {
+                LOG.info("CRYPTPACKET_RESULT modlist screen={}", screen.getClass().getName());
+                HarnessCompat.screenshot(client, "modlist.png");
+            } else if (ticks == 440) {
+                client.stop();
+            }
+        } catch (Exception | LinkageError e) {
+            LOG.error("CRYPTPACKET_RESULT modlist failed", e);
+            client.stop();
+        }
+    }
+
+    private static void select(Screen screen) throws ReflectiveOperationException {
+        for (var child : screen.children()) {
+            if (!(child instanceof AbstractSelectionList<?> list)) {
+                continue;
+            }
+            for (Object entry : list.children()) {
+                Method narration = entry.getClass().getMethod("getNarration");
+                narration.setAccessible(true);
+                String text = ((Component) narration.invoke(entry)).getString();
+                if (!text.contains("CryptPacket")) {
+                    continue;
+                }
+                // The older screen shows the details of the entry given to its own setSelected.
+                for (Object target : new Object[] {screen, list}) {
+                    for (Method method : target.getClass().getMethods()) {
+                        if (method.getName().equals("setSelected") && method.getParameterCount() == 1
+                                && method.getParameterTypes()[0].isInstance(entry)) {
+                            method.setAccessible(true);
+                            method.invoke(target, entry);
+                            LOG.info("CRYPTPACKET_RESULT modlist selected via {}", target.getClass().getSimpleName());
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException("CryptPacket is not in the mod list");
     }
 
     private static void connectOnce(Minecraft client) {
