@@ -16,9 +16,10 @@ Players without the mod can still join, unless the server turns on `require-encr
 ## How it works
 
 - The handshake is [Noise NX](https://noiseprotocol.org/) with X25519 and SHA-256. Records are sealed with ChaCha20-Poly1305 or AES-256-GCM.
+- The server proves who it is with a signature over the handshake: ML-DSA-65 by default, which a quantum computer cannot forge. Ed25519, or both, can be chosen in the server config.
 - With the hybrid, traffic recorded today stays secret as long as either X25519 or ML-KEM holds.
 - It runs in the login phase, with login plugin messages (`cryptpacket:hello`, `cryptpacket:handshake`). The server software itself never sees it; once it is done, every packet is sealed in a record.
-- The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one key for all suites, so adding a suite does not ask players to approve anything.
+- The client pins the server's identity key (its signature keys) on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one identity for all suites, so adding a suite does not ask players to approve anything.
 - A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
 - A pinned server that stops encrypting is refused by the client, so downgrading is not silent. Only the player can allow it, and the choice ends when the server encrypts again.
 - Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
@@ -74,15 +75,21 @@ require-encryption: false
 
 # Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
 show-in-server-list: true
+
+# How the server proves its identity: ml-dsa-65, ed25519, or ml-dsa-65+ed25519 (both must verify).
+# Read only when keys/identity.key is created.
+identity: ml-dsa-65
 ```
 
-(Velocity uses `plugins/cryptpacket/config.toml` and a Fabric or NeoForge server `config/cryptpacket/server.toml`, with the same three keys.)
+(Velocity uses `plugins/cryptpacket/config.toml` and a Fabric or NeoForge server `config/cryptpacket/server.toml`, with the same four keys.)
 
 `show-in-server-list` adds the server's key fingerprint to the answer to every server list ping, so anyone who pings the server can see that it runs CryptPacket and recognise the same server under another address. The key can already be read by starting a login, but a ping makes it easy to scan for. Set it to `false` to keep the server out of it; players then see ordinary green bars.
 
 The PROXY protocol (HAProxy and other load balancers) can be enabled on Velocity, Paper and BungeeCord.
 
 Keep the files in `keys/` private. Replacing the key makes every client that pinned the old one ask its player to approve the new fingerprint.
+
+`identity` is read only when `keys/identity.key` does not exist yet and is created; the file then keeps its own algorithms. A config that asks for other algorithms than the file holds stops the plugin with a message instead of changing the key. To switch, delete the file: the new key is created from the config, and every player is asked to trust it. ML-DSA-65 adds about 5.3 KB to the server's message in every login (a 1.9 KB public key and a 3.3 KB signature); Ed25519 about 0.2 KB. Packets after the login are not affected.
 
 ## Server configuration
 
@@ -104,7 +111,7 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 | `noise-nxhfs-25519+mlkem1024-chachapoly-sha256` | X25519 + ML-KEM-1024 | ChaCha20-Poly1305 |
 | `noise-nxhfs-25519+mlkem1024-aesgcm-sha256` | X25519 + ML-KEM-1024 | AES-256-GCM |
 
-Clients accept all six by default. A config file that already exists is not changed. The hybrid suites are Noise `NXhfs`: the extension's `e1` and `ekem1` tokens carry an ML-KEM public key and ciphertext, which adds about 1.2 KB (ML-KEM-768) or 1.6 KB (ML-KEM-1024) to each direction of every login. Packets after the login are the same size with every suite. ML-KEM comes from Bouncy Castle (bundled), because Java 21 has none.
+Clients accept all six by default. A config file that already exists is not changed. The hybrid suites are Noise `NXhfs`: the extension's `e1` and `ekem1` tokens carry an ML-KEM public key and ciphertext, which adds about 1.2 KB (ML-KEM-768) or 1.6 KB (ML-KEM-1024) to each direction of every login. Packets after the login are the same size with every suite. ML-KEM and the signatures come from Bouncy Castle (bundled), because Java 21 has no ML-KEM and Java 17 no ML-DSA.
 
 New key files are readable only by their owner (mode `rw-------`; on Windows the ACL is reduced to the creating user). Files created by an earlier build keep their old permissions, so tighten them yourself.
 
@@ -112,7 +119,7 @@ New key files are readable only by their owner (mode `rw-------`; on Windows the
 
 - Closing a connection is not authenticated. Someone on the path can end a connection early, as they always could with a TCP reset. They cannot alter, reorder or inject data.
 - Each packet is its own record (2 bytes length + 16 bytes tag), which costs a little bandwidth and CPU.
-- The post-quantum part covers secrecy only. The server still proves its identity with X25519, which a large quantum computer could forge.
+- The identity is only as strong as the signature. With the default `ml-dsa-65`, or with both, it holds against a quantum computer; with `identity: ed25519` alone, a large quantum computer could forge it. The signature keys do not change on their own, and a stolen `keys/identity.key` lets anyone pose as the server until it is replaced.
 - The hybrid handshake follows a Noise extension that is not final (KEM-based hybrid forward secrecy, revision 1) and publishes no test vectors.
 - Encryption protects data in transit. It does not replace Mojang authentication or a firewall.
 
@@ -145,6 +152,9 @@ require-encryption = false
 
 # Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
 show-in-server-list = true
+
+# How the server proves its identity: "ml-dsa-65", "ed25519" or "ml-dsa-65+ed25519". Read only when keys/identity.key is created.
+identity = "ml-dsa-65"
 ```
 
 `/cryptpacket info` prints the fingerprints together with the current `require-encryption` value.

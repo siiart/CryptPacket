@@ -16,9 +16,10 @@ Players without the mod can still join, unless the server turns on `require-encr
 ## How it works
 
 - The handshake is [Noise NX](https://noiseprotocol.org/) with X25519 and SHA-256. Records are sealed with ChaCha20-Poly1305 or AES-256-GCM.
+- The server proves who it is with a signature over the handshake: ML-DSA-65 by default, which a quantum computer cannot forge. Ed25519, or both, can be chosen in the server config.
 - With the hybrid, traffic recorded today stays secret as long as either X25519 or ML-KEM holds.
 - It runs in the login phase, with login plugin messages (`cryptpacket:hello`, `cryptpacket:handshake`). The server software itself never sees it; once it is done, every packet is sealed in a record.
-- The client pins the server key on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one key for all suites, so adding a suite does not ask players to approve anything.
+- The client pins the server's identity key (its signature keys) on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one identity for all suites, so adding a suite does not ask players to approve anything.
 - A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
 - A pinned server that stops encrypting is refused by the client, so downgrading is not silent. Only the player can allow it, and the choice ends when the server encrypts again.
 - Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
@@ -74,15 +75,21 @@ require-encryption: false
 
 # Let CryptPacket clients show in their server list that this server supports it (blue ping bars).
 show-in-server-list: true
+
+# How the server proves its identity: ml-dsa-65, ed25519, or ml-dsa-65+ed25519 (both must verify).
+# Read only when keys/identity.key is created.
+identity: ml-dsa-65
 ```
 
-(Velocity uses `plugins/cryptpacket/config.toml` and a Fabric or NeoForge server `config/cryptpacket/server.toml`, with the same three keys.)
+(Velocity uses `plugins/cryptpacket/config.toml` and a Fabric or NeoForge server `config/cryptpacket/server.toml`, with the same four keys.)
 
 `show-in-server-list` adds the server's key fingerprint to the answer to every server list ping, so anyone who pings the server can see that it runs CryptPacket and recognise the same server under another address. Set it to `false` to keep the server out of it; players then see ordinary green bars.
 
 The PROXY protocol (HAProxy and other load balancers) can be enabled on Velocity, Paper and BungeeCord.
 
 Keep the files in `keys/` private. Replacing the key makes every client that pinned the old one ask its player to approve the new fingerprint.
+
+`identity` is read only when `keys/identity.key` does not exist yet and is created; the file then keeps its own algorithms. A config that asks for other algorithms than the file holds stops the plugin with a message instead of changing the key. To switch, delete the file: the new key is created from the config, and every player is asked to trust it. ML-DSA-65 adds about 5.3 KB to the server's message in every login (a 1.9 KB public key and a 3.3 KB signature); Ed25519 about 0.2 KB. Packets after the login are not affected.
 
 ## Server configuration
 
@@ -104,7 +111,7 @@ Keep the files in `keys/` private. Replacing the key makes every client that pin
 | `noise-nxhfs-25519+mlkem1024-chachapoly-sha256` | X25519 + ML-KEM-1024 | ChaCha20-Poly1305 |
 | `noise-nxhfs-25519+mlkem1024-aesgcm-sha256` | X25519 + ML-KEM-1024 | AES-256-GCM |
 
-Clients accept all six by default. A config file that already exists is not changed. The hybrid suites are Noise `NXhfs`: the extension's `e1` and `ekem1` tokens carry an ML-KEM public key and ciphertext, which adds about 1.2 KB (ML-KEM-768) or 1.6 KB (ML-KEM-1024) to each direction of every login. Packets after the login are the same size with every suite. ML-KEM comes from Bouncy Castle (bundled), because Java 21 has none.
+Clients accept all six by default. A config file that already exists is not changed. The hybrid suites are Noise `NXhfs`: the extension's `e1` and `ekem1` tokens carry an ML-KEM public key and ciphertext, which adds about 1.2 KB (ML-KEM-768) or 1.6 KB (ML-KEM-1024) to each direction of every login. Packets after the login are the same size with every suite. ML-KEM and the signatures come from Bouncy Castle (bundled), because Java 21 has no ML-KEM and Java 17 no ML-DSA.
 
 New key files are readable only by their owner (mode `rw-------`; on Windows the ACL is reduced to the creating user). Files created by an earlier build keep their old permissions, so tighten them yourself.
 
@@ -112,7 +119,7 @@ New key files are readable only by their owner (mode `rw-------`; on Windows the
 
 - Closing a connection is not authenticated. Someone on the path can end a connection early, as they always could with a TCP reset. They cannot alter, reorder or inject data.
 - Each packet is its own record (2 bytes length + 16 bytes tag), which costs a little bandwidth and CPU.
-- The post-quantum part covers secrecy only. The server still proves its identity with X25519, which a large quantum computer could forge.
+- The identity is only as strong as the signature. With the default `ml-dsa-65`, or with both, it holds against a quantum computer; with `identity: ed25519` alone, a large quantum computer could forge it. The signature keys do not change on their own, and a stolen `keys/identity.key` lets anyone pose as the server until it is replaced.
 - The hybrid handshake follows a Noise extension that is not final (KEM-based hybrid forward secrecy, revision 1) and publishes no test vectors.
 - Encryption protects data in transit. It does not replace Mojang authentication or a firewall.
 
@@ -143,9 +150,10 @@ RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化よ
 ## 仕組み
 
 - ハンドシェイクは、X25519 と SHA-256 を使う [Noise NX](https://noiseprotocol.org/) です。通信は ChaCha20-Poly1305 または AES-256-GCM で暗号化します。
+- サーバーは、ハンドシェイクへの署名で本人であることを示します。既定は ML-DSA-65 で、量子計算機でも偽造できません。サーバーの設定で Ed25519 や、その両方も選べます。
 - ハイブリッド方式では、X25519 と ML-KEM のどちらか一方が破られなければ、いま記録された通信は秘密のまま保たれます。
 - ログインの段階で、ログインプラグインメッセージ（`cryptpacket:hello`、`cryptpacket:handshake`）を使って実行します。サーバー本体はこのやり取りを関知しません。完了後は、すべてのパケットが暗号化レコードに包まれます。
-- SSH と同じように、クライアントは初回の接続でサーバーの鍵をピン留めします。以降は、中間者が気づかれずに鍵をすり替えることはできません。初回の安全性は、指紋を確認するかどうかにかかっています。サーバーの鍵は全方式で 1 つなので、方式を追加してもプレイヤーに承認を求めることはありません。
+- SSH と同じように、クライアントは初回の接続でサーバーの身元の鍵（署名用の鍵）をピン留めします。以降は、中間者が気づかれずに鍵をすり替えることはできません。初回の安全性は、指紋を確認するかどうかにかかっています。サーバーの身元は全方式で 1 つなので、方式を追加してもプレイヤーに承認を求めることはありません。
 - CryptPacket を知らないクライアントやサーバーは「理解できない」と応答し、通常どおり接続が続きます。
 - ピン留め済みのサーバーが暗号化しなくなった場合は、クライアントが接続を拒否します。気づかないうちに平文へ切り替わることはありません。許可できるのはプレイヤー本人だけで、サーバーが再び暗号化すると許可は取り消されます。
 - Paper、Spigot、BungeeCord にはログイン段階の API がないため、プラグインが各接続の手前に小さな Netty ハンドラーを入れます。この仕込みに失敗した場合は暗号化なしでログインが続き、`require-encryption` が有効なら拒否します。
@@ -201,15 +209,21 @@ require-encryption: false
 
 # サーバー一覧の ping で、CryptPacket に対応していることをクライアントに知らせる（青いアンテナ）
 show-in-server-list: true
+
+# サーバーが本人であることを示す方法: ml-dsa-65、ed25519、ml-dsa-65+ed25519（両方の署名が必要）
+# keys/identity.key を作るときだけ読まれます
+identity: ml-dsa-65
 ```
 
-（Velocity では `plugins/cryptpacket/config.toml`、Fabric サーバーと NeoForge サーバーでは `config/cryptpacket/server.toml` に同じ 3 項目を書きます。）
+（Velocity では `plugins/cryptpacket/config.toml`、Fabric サーバーと NeoForge サーバーでは `config/cryptpacket/server.toml` に同じ 4 項目を書きます。）
 
 `show-in-server-list` は、ping の応答にサーバーの鍵の指紋を入れます。そのため ping できる人なら誰でも、そのサーバーが CryptPacket を使っていることと、別のアドレスで公開した同じサーバーであることが分かります。知られたくない場合は `false` にしてください（プレイヤーには通常の緑のアンテナが表示されます）。
 
 Velocity・Paper・BungeeCord の PROXY protocol（HAProxy などのロードバランサー）と併用できます。
 
 `keys/` の中のファイルは公開しないでください。鍵を入れ替えると、以前の鍵をピン留めしたクライアントでは、プレイヤーが新しい指紋を承認するまで接続できません。
+
+`identity` は、`keys/identity.key` がまだなくて新しく作るときだけ読まれます。ファイルができたあとは、ファイルの中の方式が使われます。設定がファイルの中身と違う方式を求めている場合は、鍵を変えずに、メッセージを出してプラグインを止めます。方式を変えるには、ファイルを削除してください。設定に沿って新しい鍵が作られ、すべてのプレイヤーに信頼の確認が出ます。ML-DSA-65 では、ログインのたびにサーバーのメッセージが約 5.3 KB（公開鍵 1.9 KB、署名 3.3 KB）増えます。Ed25519 では約 0.2 KB です。ログイン後のパケットには影響しません。
 
 ## サーバーの設定
 
@@ -231,7 +245,7 @@ Velocity・Paper・BungeeCord の PROXY protocol（HAProxy などのロードバ
 | `noise-nxhfs-25519+mlkem1024-chachapoly-sha256` | X25519 + ML-KEM-1024 | ChaCha20-Poly1305 |
 | `noise-nxhfs-25519+mlkem1024-aesgcm-sha256` | X25519 + ML-KEM-1024 | AES-256-GCM |
 
-クライアントは、既定で 6 方式すべてを受け付けます。すでにある設定ファイルは変更されません。ハイブリッド方式は Noise の `NXhfs` です。拡張仕様の `e1` と `ekem1` で ML-KEM の公開鍵と暗号文を運ぶため、ログインのたびに、送受信それぞれが約 1.2 KB（ML-KEM-768）または約 1.6 KB（ML-KEM-1024）増えます。ログイン後のパケットの大きさは、どの方式でも同じです。ML-KEM は、Java 21 にないため、同梱の Bouncy Castle を使います。
+クライアントは、既定で 6 方式すべてを受け付けます。すでにある設定ファイルは変更されません。ハイブリッド方式は Noise の `NXhfs` です。拡張仕様の `e1` と `ekem1` で ML-KEM の公開鍵と暗号文を運ぶため、ログインのたびに、送受信それぞれが約 1.2 KB（ML-KEM-768）または約 1.6 KB（ML-KEM-1024）増えます。ログイン後のパケットの大きさは、どの方式でも同じです。ML-KEM と署名は、Java 21 に ML-KEM がなく、Java 17 に ML-DSA がないため、同梱の Bouncy Castle を使います。
 
 新しく作る鍵ファイルは、所有者だけが読めます（モード `rw-------`。Windows では、作成したユーザーだけに ACL を絞ります）。以前のビルドで作ったファイルは元の権限のままなので、必要に応じて自分で制限してください。
 
@@ -239,6 +253,6 @@ Velocity・Paper・BungeeCord の PROXY protocol（HAProxy などのロードバ
 
 - 接続の切断は認証されません。通信経路上の第三者は、TCP のリセットと同じように接続を途中で終わらせることはできます。ただし、データの改ざん、順序の入れ替え、挿入はできません。
 - パケットごとに 1 レコードになるため（長さ 2 バイトとタグ 16 バイト）、通信量と CPU の負担が少し増えます。
-- 耐量子なのは通信の秘匿だけです。サーバーの本人確認は X25519 のままで、大規模な量子計算機なら偽造できる可能性があります。
+- 本人確認の強さは署名しだいです。既定の `ml-dsa-65`（または両方）なら量子計算機にも耐えます。`identity: ed25519` だけにした場合は、大規模な量子計算機なら偽造できる可能性があります。署名用の鍵は自動では変わりません。`keys/identity.key` が盗まれると、鍵を入れ替えるまで、誰でもそのサーバーになりすませます。
 - ハイブリッド方式のハンドシェイクは、まだ確定していない Noise の拡張仕様（KEM-based hybrid forward secrecy、リビジョン 1）に従っています。この仕様にテストベクタはありません。
 - 暗号化が守るのは通信中のデータです。Mojang の認証やファイアウォールの代わりにはなりません。
