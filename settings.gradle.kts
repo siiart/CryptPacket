@@ -1,6 +1,7 @@
 pluginManagement {
     repositories {
         maven("https://maven.fabricmc.net/")
+        maven("https://maven.neoforged.net/releases")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -16,4 +17,5 @@ include("velocity")
 include("fabric:common")
 include("fabric:mc-26")
 include("fabric:mc-1.21")
+include("neoforge:mc-1.21")
 include("integration:client")

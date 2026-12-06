@@ -27,3 +27,4 @@ __pycache__/
 .local/
 integration/docker/fabric-mods/
 integration/docker/fabric-config/
+neoforge/mc-1.21/run*/

@@ -10,6 +10,7 @@ The end-to-end runs use Docker with a fake session server. "Earlier builds only"
 | --- | --- | --- |
 | Fabric client | 26.3 and 1.21.8 (development client, part of the checks) | the other releases from 1.21 to 1.21.11 and from 26.1 to 26.2; release jars in a production-like runtime |
 | Server plugins | Paper 1.21.8, BungeeCord (also in online mode), Velocity 4.3.1, the Fabric mod on a Fabric server (1.21.8, 26.3) | Folia, Spigot and Purpur 1.21.8; Velocity 3.4.0 |
+| NeoForge mod (client and server) | 21.8: development client and server, and the jar on a production server and in a client's `mods` | |
 | Connection options | | PROXY protocol v1 and v2; TCP Fast Open on Velocity |
 
 ### Not verified
@@ -17,6 +18,7 @@ The end-to-end runs use Docker with a fake session server. "Earlier builds only"
 - Real Mojang authentication.
 - Launchers such as the official launcher or Prism.
 - Coexistence with other mods.
+- NeoForge: only 21.8 was run. The other releases from 21.0 to 21.10 were only compiled against, and the Mixin targets, the settings screen, the server list marks and the approval screens were not run there. 21.11 and 26.x are not covered.
 - Server plugins on Minecraft versions other than 1.21.8 (the login messages exist since 1.13, but nothing older than 1.21 was run).
 - Bukkit forks other than Paper, Spigot, Folia and Purpur, and BungeeCord forks.
 - IPv6 over a network; only the loopback address was used.
@@ -34,6 +36,7 @@ The end-to-end runs use Docker with a fake session server. "Earlier builds only"
   - `-GradleArgs`: extra Gradle arguments.
 - The settings screen is walked through by the same development harness: build a jar with `-PwithHarness=true`, then run `runProductionClient` with `-Dcryptpacket.uiTest=true -Dcryptpacket.configDir=<dir> -PprodJar=<jar>` (add `-PwithModMenu=true` to include Mod Menu). Screenshots go to the run directory's `screenshots`.
 - The server list marks are checked the same way, in two launches with one config directory: first join `localhost:25565` (`-Dcryptpacket.autoconnect=localhost:25565`), which saves the key, then start with `-Dcryptpacket.pingTest=true`. It lists the proxy twice (once by an address that was never joined), plus a server without the plugin, and screenshots the bars and their tooltips. The 1.21.x jar needs `runProductionClient`, because one of its hooks is named as the game has it at run time. `verify-server.ps1` checks the mark in the ping answer of Paper and BungeeCord, and that `show-in-server-list: false` removes it.
+- The NeoForge mod has no script yet. `gradle :neoforge:mc-1.21:runServer` and `runClient` (`-Pnf=<NeoForge version>` picks the version to run, `-Dcryptpacket.configDir=<dir>` the config directory, `-PquickPlay=<host:port>` the server to join) start the development server and client; the jar itself is checked by putting it in the `mods` folder of a NeoForge server and of a NeoForge client.
 - `integration/smoke-fabric.ps1` is the short version: one client launch per Minecraft version (`-Versions`), either with the harness jar (`-Mode mod`: encrypts and joins) or with no mod at all (`-Mode vanilla`: joins the world). It builds the harness jars itself.
 - Both scripts and `verify-velocity.ps1` run against Velocity 4.x by default. For Velocity 3.x set `PROXY_DIR=proxy-v3` and `VELOCITY_VERSION=3.4.0-SNAPSHOT` in the environment (a proxy directory next to `integration/docker/proxy`, with its `lobby` server set to `minecraft:25565`).
 

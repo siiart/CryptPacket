@@ -1,0 +1,100 @@
+plugins {
+	id 'java'
+	id 'net.neoforged.moddev' version '2.0.149'
+}
+
+group = 'io.github.siiart.cryptpacket'
+version = '0.1.0+1.21'
+
+base {
+	archivesName = 'cryptpacket-neoforge'
+}
+
+// Compile against the oldest supported version (1.21); -Pnf=<NeoForge version> only selects the runtime to launch.
+def neoForgeVersion = providers.gradleProperty('nf').getOrElse('21.0.167')
+// -Pquickplay=<host:port> joins that server when the development client starts.
+def quickPlay = providers.gradleProperty('quickPlay').getOrNull()
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+sourceSets.main.java.srcDir('../shared-src/java')
+sourceSets.main.java.srcDir('../../mod-shared/java')
+sourceSets.main.resources.srcDir('../../mod-shared/resources')
+
+repositories {
+	mavenCentral()
+}
+
+def passthrough = ['configDir', 'simulateHookFailure'].collectEntries {
+	[it, System.getProperty("cryptpacket.${it}")]
+}.findAll { it.value != null }
+
+neoForge {
+	version = neoForgeVersion
+	runs {
+		client {
+			client()
+			gameDirectory = project.file('run')
+			if (quickPlay != null) {
+				programArguments = ['--quickPlayPath', 'quickplay.json', '--quickPlayMultiplayer', quickPlay]
+			}
+			passthrough.each { key, value -> systemProperty "cryptpacket.${key}", value }
+		}
+		server {
+			server()
+			gameDirectory = project.file('run-server')
+			programArguments = ['--nogui']
+			passthrough.each { key, value -> systemProperty "cryptpacket.${key}", value }
+		}
+	}
+	mods {
+		cryptpacket {
+			sourceSet sourceSets.main
+		}
+	}
+}
+
+// The libraries are copied into the jar (the nested-jar way of Fabric needs a mod entry per jar on NeoForge).
+configurations {
+	merged
+}
+
+dependencies {
+	implementation project(':fabric:common')
+	implementation project(':core')
+	implementation project(':server')
+	// Minecraft 1.21.8 and older: plain libraries are not loaded in development runs unless they are listed here
+	// (the configuration does not exist from 1.21.9, where they are loaded without it).
+	if (neoForgeVersion.tokenize('.')[1].toInteger() <= 8) {
+		additionalRuntimeClasspath project(':fabric:common')
+		additionalRuntimeClasspath project(':core')
+		additionalRuntimeClasspath project(':server')
+	}
+	merged(project(':fabric:common')) { transitive = false }
+	merged(project(':core')) { transitive = false }
+	merged(project(':server')) { transitive = false }
+}
+
+processResources {
+	inputs.property 'version', project.version
+	filesMatching('META-INF/neoforge.mods.toml') {
+		expand 'version': project.version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 21
+}
+
+jar {
+	from(rootProject.files('LICENSE', 'THIRD-PARTY-NOTICES.md')) { into 'META-INF' }
+	from({ configurations.merged.collect { zipTree(it) } }) {
+		exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', 'META-INF/maven/**',
+				'module-info.class', 'META-INF/versions/*/module-info.class'
+	}
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
