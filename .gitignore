@@ -28,3 +28,4 @@ __pycache__/
 integration/docker/fabric-mods/
 integration/docker/fabric-config/
 neoforge/mc-1.21/run*/
+neoforge/mc-26/run*/

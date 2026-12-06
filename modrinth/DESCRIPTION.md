@@ -31,11 +31,12 @@ Players without the mod can still join, unless the server turns on `require-encr
 | Player's game, Fabric server | `cryptpacket-fabric-<version>+1.21.jar` (Minecraft 1.21 - 1.21.11, Java 21+) | Fabric |
 | Player's game, Fabric server | `cryptpacket-fabric-<version>+26.jar` (Minecraft 26.1 - 26.3, Java 25+) | Fabric |
 | Player's game, NeoForge server | `cryptpacket-neoforge-<version>+1.21.jar` (Minecraft 1.21 - 1.21.11, Java 21+) | NeoForge |
+| Player's game, NeoForge server | `cryptpacket-neoforge-<version>+26.jar` (Minecraft 26.1 - 26.3, Java 25+) | NeoForge |
 | Paper, Spigot, Bukkit, Folia | `cryptpacket-bukkit-<version>.jar` | Paper / Spigot / Folia |
 | Velocity proxy | `cryptpacket-velocity-<version>.jar` | Velocity |
 | BungeeCord proxy | `cryptpacket-bungee-<version>.jar` | BungeeCord |
 
-The mod needs Fabric Loader 0.20.1 or newer and Fabric API. The same jar serves on a dedicated Fabric server. The NeoForge jar needs NeoForge 21.0 - 21.11 and no other mod; it too serves on a dedicated server. Server plugins need Java 21 or newer. Install the plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
+The mod needs Fabric Loader 0.20.1 or newer and Fabric API. The same jar serves on a dedicated Fabric server. The NeoForge jars need NeoForge 21.0 - 21.11 (the `+1.21` jar) or 26.1 - 26.3 (the `+26` jar) and no other mod; it too serves on a dedicated server. Server plugins need Java 21 or newer. Install the plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
 
 ## For players
 
@@ -147,11 +148,12 @@ RSA-1024 に頼り、改ざんを検出できない Java版標準の暗号化よ
 | プレイヤーのゲーム、Fabric サーバー | `cryptpacket-fabric-<version>+1.21.jar`（Minecraft 1.21〜1.21.11、Java 21 以上） | Fabric |
 | プレイヤーのゲーム、Fabric サーバー | `cryptpacket-fabric-<version>+26.jar`（Minecraft 26.1〜26.3、Java 25 以上） | Fabric |
 | プレイヤーのゲーム、NeoForge サーバー | `cryptpacket-neoforge-<version>+1.21.jar`（Minecraft 1.21〜1.21.11、Java 21 以上） | NeoForge |
+| プレイヤーのゲーム、NeoForge サーバー | `cryptpacket-neoforge-<version>+26.jar`（Minecraft 26.1〜26.3、Java 25 以上） | NeoForge |
 | Paper、Spigot、Bukkit、Folia | `cryptpacket-bukkit-<version>.jar` | Paper / Spigot / Folia |
 | Velocity プロキシ | `cryptpacket-velocity-<version>.jar` | Velocity |
 | BungeeCord プロキシ | `cryptpacket-bungee-<version>.jar` | BungeeCord |
 
-mod には Fabric Loader 0.20.1 以上と Fabric API が必要です。同じ jar を Fabric の専用サーバーでも使えます。NeoForge 用の jar には NeoForge 21.0〜21.11が必要で、ほかの mod は要りません。こちらも専用サーバーで使えます。サーバープラグインには Java 21 以上が必要です。プラグインは、プレイヤーが接続する先のサーバーかプロキシに入れてください。プロキシからしか接続されないバックエンドサーバーには入れないでください。
+mod には Fabric Loader 0.20.1 以上と Fabric API が必要です。同じ jar を Fabric の専用サーバーでも使えます。NeoForge 用の jar には NeoForge 21.0〜21.11（`+1.21` の jar）か 26.1〜26.3（`+26` の jar）が必要で、ほかの mod は要りません。こちらも専用サーバーで使えます。サーバープラグインには Java 21 以上が必要です。プラグインは、プレイヤーが接続する先のサーバーかプロキシに入れてください。プロキシからしか接続されないバックエンドサーバーには入れないでください。
 
 ### プレイヤー向け
 

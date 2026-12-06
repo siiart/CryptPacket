@@ -31,11 +31,12 @@ Players without the mod can still join, unless the server turns on `require-encr
 | Player's game, Fabric server | `cryptpacket-fabric-<version>+1.21.jar` (Minecraft 1.21 - 1.21.11, Java 21+) | Fabric |
 | Player's game, Fabric server | `cryptpacket-fabric-<version>+26.jar` (Minecraft 26.1 - 26.3, Java 25+) | Fabric |
 | Player's game, NeoForge server | `cryptpacket-neoforge-<version>+1.21.jar` (Minecraft 1.21 - 1.21.11, Java 21+) | NeoForge |
+| Player's game, NeoForge server | `cryptpacket-neoforge-<version>+26.jar` (Minecraft 26.1 - 26.3, Java 25+) | NeoForge |
 | Paper, Spigot, Bukkit, Folia | `cryptpacket-bukkit-<version>.jar` | Paper / Spigot / Folia |
 | Velocity proxy | `cryptpacket-velocity-<version>.jar` | Velocity |
 | BungeeCord proxy | `cryptpacket-bungee-<version>.jar` | BungeeCord |
 
-The mod needs Fabric Loader 0.20.1 or newer and Fabric API. The same jar serves on a dedicated Fabric server. The NeoForge jar needs NeoForge 21.0 - 21.11 and no other mod; it too serves on a dedicated server. Server plugins need Java 21 or newer. Install the plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
+The mod needs Fabric Loader 0.20.1 or newer and Fabric API. The same jar serves on a dedicated Fabric server. The NeoForge jars need NeoForge 21.0 - 21.11 (the `+1.21` jar) or 26.1 - 26.3 (the `+26` jar) and no other mod; it too serves on a dedicated server. Server plugins need Java 21 or newer. Install the plugin on the server or proxy that players connect to. Do not put it on a backend that only a proxy connects to.
 
 ## For players
 
@@ -122,6 +123,7 @@ The rest of this file is reference material: [Building](#building-from-source) Â
 | BungeeCord | `gradle :bungee:jar` | `bungee/build/libs/` |
 | Fabric 26.x | `gradle :fabric:mc-26:build` | `fabric/mc-26/build/libs/` |
 | Fabric 1.21.x | `gradle :fabric:mc-1.21:remapJar` (or `build`) | `fabric/mc-1.21/build/libs/` |
+| NeoForge 26.x | `gradle :neoforge:mc-26:jar` | `neoforge/mc-26/build/libs/` |
 | NeoForge 1.21.x | `gradle :neoforge:mc-1.21:jar` | `neoforge/mc-1.21/build/libs/` |
 
 The jar in `fabric/mc-1.21/build/devlibs/` is a development jar and must not be distributed.
@@ -169,9 +171,9 @@ The jar is the same as the client's. On a dedicated server the mod puts the same
 
 ## NeoForge
 
-The NeoForge jar covers NeoForge 21.0 - 21.11 (Minecraft 1.21 - 1.21.11) on the client and on a dedicated server. It shares the code of the Fabric client and of the Fabric server side; only the entry points and a few Mixins differ, because NeoForge has no API for the messages of the login phase. It needs no other mod, and the libraries are copied into the jar. The server side is the same as the [Fabric server](#fabric-server): `config/cryptpacket/server.toml`, the keys in `config/cryptpacket/keys/`, the stop when encryption is, or may be, required and cannot be offered.
+The NeoForge jars cover NeoForge 21.0 - 21.11 (Minecraft 1.21 - 1.21.11, the `+1.21` jar) and NeoForge 26.1 - 26.3 (Minecraft 26.1 - 26.3, the `+26` jar) on the client and on a dedicated server. It shares the code of the Fabric client and of the Fabric server side; only the entry points and a few Mixins differ, because NeoForge has no API for the messages of the login phase. It needs no other mod, and the libraries are copied into the jar. The server side is the same as the [Fabric server](#fabric-server): `config/cryptpacket/server.toml`, the keys in `config/cryptpacket/keys/`, the stop when encryption is, or may be, required and cannot be offered.
 
-NeoForge runs the game with the names of the Minecraft version, which Fabric hides, so the code avoids the classes and methods that were renamed inside 1.21.x (the name class is ResourceLocation, then Identifier from 1.21.11). NeoForge for Minecraft 26.x does not have a jar yet. Forge is not supported. See [TESTING.md](TESTING.md) for what has been run.
+NeoForge runs the game with the names of the Minecraft version, which Fabric hides, so the code avoids the classes and methods that were renamed inside 1.21.x (the name class is ResourceLocation, then Identifier from 1.21.11). The 26.x game uses one set of names throughout, so the `+26` jar needs none of those workarounds. Forge is not supported. See [TESTING.md](TESTING.md) for what has been run.
 
 ## Fabric client
 

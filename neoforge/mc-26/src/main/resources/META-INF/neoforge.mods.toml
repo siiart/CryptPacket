@@ -1,0 +1,38 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "GPL-3.0-only"
+issueTrackerURL = "https://github.com/siiart/CryptPacket/issues"
+
+[[mods]]
+modId = "cryptpacket"
+version = "${version}"
+displayName = "CryptPacket"
+authors = "siiart"
+displayURL = "https://github.com/siiart/CryptPacket"
+# NeoForge 26.1 and 26.2 read logoFile; from 26.3 it is deprecated in favour of iconFile (older ones ignore that key).
+logoFile = "assets/cryptpacket/icon.png"
+iconFile = "assets/cryptpacket/icon.png"
+description = '''Authenticated encryption between Minecraft Java clients and servers.'''
+
+[[mixins]]
+config = "cryptpacket.mixins.json"
+
+[[mixins]]
+config = "cryptpacket.neoforge.mixins.json"
+
+[[mixins]]
+config = "cryptpacket.ping.mixins.json"
+
+[[dependencies.cryptpacket]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.1,26.4)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.cryptpacket]]
+modId = "minecraft"
+type = "required"
+versionRange = "[26.1,26.4)"
+ordering = "NONE"
+side = "BOTH"
