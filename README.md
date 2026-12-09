@@ -287,4 +287,4 @@ Which versions were tested, what has not been verified and how to run the tests:
 
 ## License
 
-Copyright (C) 2026 siiart. GPL-3.0-only; see `LICENSE`. Every jar bundles parts of Bouncy Castle (MIT), and the Velocity jar and the Fabric jars also NightConfig (LGPL-3.0); see `THIRD-PARTY-NOTICES.md`.
+Copyright (C) 2026 siiart. GPL-3.0-only; see `LICENSE`. Every jar bundles parts of Bouncy Castle (MIT), and the Velocity jar and the Fabric jars also NightConfig (LGPL-3.0); see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
