@@ -16,14 +16,10 @@ Players without the mod can still join, unless the server turns on `require-encr
 ## How it works
 
 - The handshake is [Noise NX](https://noiseprotocol.org/) with X25519 and SHA-256. Records are sealed with ChaCha20-Poly1305 or AES-256-GCM.
-- The server proves who it is with a signature over the handshake: ML-DSA-65 by default, which a quantum computer cannot forge. Ed25519, or both, can be chosen in the server config.
 - With the hybrid, traffic recorded today stays secret as long as either X25519 or ML-KEM holds.
-- It runs in the login phase, with login plugin messages (`cryptpacket:hello`, `cryptpacket:handshake`). The server software itself never sees it; once it is done, every packet is sealed in a record.
-- The client pins the server's identity key (its signature keys) on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint. A server has one identity for all suites, so adding a suite does not ask players to approve anything.
-- A client or server that does not know CryptPacket answers "not understood" and the connection continues as normal.
-- A pinned server that stops encrypting is refused by the client, so downgrading is not silent. Only the player can allow it, and the choice ends when the server encrypts again.
-- Paper, Spigot and BungeeCord have no login-phase API, so the plugin installs a small Netty handler in front of each connection. If hooking fails, logins continue unencrypted, or are refused when `require-encryption` is on.
-- A server plugin that cannot start (a mistake in the config, a damaged key file) refuses every login. Logins continue unencrypted only if the config can still be parsed and `require-encryption` is `false` or not set. A Fabric or NeoForge server stops instead of refusing logins, in the same cases.
+- The server proves who it is with a signature over the handshake: ML-DSA-65 by default, which a quantum computer cannot forge. Ed25519, or both, can be chosen in the server config.
+- The client pins the server's identity key (its signature keys) on first use, like SSH. After that, a man in the middle cannot swap the key unnoticed. The first connection is only as safe as your check of the fingerprint.
+- If a client or server does not know CryptPacket, the connection continues as normal.
 
 ## What you need
 
@@ -50,14 +46,15 @@ Install a plugin on the server or proxy that players connect to. Do not put it o
 
 1. Put the mod jar for your loader and Minecraft version in `mods/`.
 2. Join a server that runs CryptPacket. Its key fingerprint is pinned the first time, and the F3 screen shows `CryptPacket: encrypted (<suite>)`.
-3. If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced. If a pinned server stops encrypting, the connection is refused too; "Join without encryption..." on that screen lets you in behind a warning, and after that you are not asked again until the server encrypts again.
-4. Optionally, open the settings with the "CryptPacket" button on the server list (or from Mod Menu on Fabric, or the Config button of the Mods screen on NeoForge): turn encryption off, or choose which key exchanges to accept (X25519+ML-KEM-768, which servers use as standard, X25519, X25519+ML-KEM-1024). The server decides the cipher used and the priority order. A server that offers only suites you turned off is refused.
 
-In the server list, a server that supports CryptPacket has blue ping bars. Hover over them: the line below the ping time says "CryptPacket (verified)" if the server named a key you have saved for that address, and "CryptPacket (unverified)" otherwise. Neither is a guarantee, because anyone can copy a fingerprint into a ping; the key is checked when you join.
+- In the server list, a server that supports CryptPacket has blue ping bars. Hover over them: the line below the ping time says "CryptPacket (verified)" if the server named a key you have saved for that address, and "CryptPacket (unverified)" otherwise. Neither is a guarantee, because anyone can copy a fingerprint into a ping; the key is checked when you join.
+- Optionally, open the settings with the "CryptPacket" button on the server list (or from Mod Menu on Fabric, or the Config button of the Mods screen on NeoForge): turn encryption off, or choose which key exchanges to accept. The server decides the cipher used and the priority order. A server that offers only suites you turned off is refused.
+- If the server later presents a different key, the connection is refused. The disconnect screen offers "Trust the new key..." behind a confirmation. Accept only a fingerprint the server operator announced.
+- If a pinned server stops encrypting, the connection is refused too; "Join without encryption..." on that screen lets you in behind a warning, and after that you are not asked again until the server encrypts again.
 
 Pins are stored in `config/cryptpacket/trust.json`.
 
-![f3](https://cdn.modrinth.com/data/cached_images/78b462cf9affdeed881609ce42668ce6344cdc65.png)
+![f3](https://cdn.modrinth.com/data/cached_images/0c5bbb75e7e97253ccf6c29b4887dd14619f8cc7.png)
 
 ![server list](https://cdn.modrinth.com/data/cached_images/b1c980598ac85e18c4d1c2f4f9d1b0a72202fe10_0.webp)
 
@@ -90,6 +87,8 @@ show-in-server-list: true
 
 (Velocity uses `plugins/cryptpacket/config.toml` and a Fabric or NeoForge server `config/cryptpacket/server.toml`, with the same four keys.)
 
+A server has one identity for all suites, so adding a suite does not ask players to approve anything.
+
 `identity` is the signature algorithm with which the server proves who it is: `ml-dsa-65` (the default, quantum-resistant), `ed25519`, or `ml-dsa-65+ed25519`. With both, the server signs every login twice, and a client accepts the server only if both signatures are valid. ML-DSA-65 adds about 5.3 KB to the server's message in every login (a 1.9 KB public key and a 3.3 KB signature), Ed25519 about 0.1 KB. Packets after the login are not affected.
 
 Keep the files in `keys/` private. Replacing the key makes every client that pinned the old one ask its player to approve the new fingerprint.
@@ -120,7 +119,7 @@ The PROXY protocol (HAProxy and other load balancers) can be enabled on Velocity
 
 Clients accept all six by default. A config file that already exists is not changed. The hybrid suites are Noise `NXhfs`: the extension's `e1` and `ekem1` tokens carry an ML-KEM public key and ciphertext, which adds about 1.2 KB (ML-KEM-768) or 1.6 KB (ML-KEM-1024) to each direction of every login. Packets after the login are the same size with every suite. ML-KEM and the signatures come from Bouncy Castle (bundled), because Java 21 has no ML-KEM and Java 17 no ML-DSA.
 
-New key files are readable only by their owner (mode `rw-------`; on Windows the ACL is reduced to the creating user). Files created by an earlier build keep their old permissions, so tighten them yourself.
+New key files are readable only by their owner (mode `rw-------`; on Windows the ACL is reduced to the creating user).
 
 ## Limits
 
