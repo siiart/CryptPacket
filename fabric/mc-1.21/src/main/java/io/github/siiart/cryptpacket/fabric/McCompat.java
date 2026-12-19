@@ -1,5 +1,6 @@
 package io.github.siiart.cryptpacket.fabric;
 
+import io.github.siiart.cryptpacket.fabric.common.DebugScreenState;
 import java.util.List;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.Minecraft;
@@ -35,6 +36,15 @@ public final class McCompat {
             }
         }
         return false;
+    }
+
+    // Minecraft.debugEntries and its isOverlayVisible (isF3Visible before 1.21.11), by their intermediary names and,
+    // for a development run, their Minecraft names.
+    private static final DebugScreenState DEBUG_SCREEN = DebugScreenState.of(Minecraft.class,
+            List.of("field_61504", "debugEntries"), List.of("method_72776", "isOverlayVisible", "isF3Visible"));
+
+    public static boolean debugScreenOpen(Minecraft client) {
+        return DEBUG_SCREEN.isOpen(client);
     }
 
     public static void showScreen(Minecraft client, Screen screen) {

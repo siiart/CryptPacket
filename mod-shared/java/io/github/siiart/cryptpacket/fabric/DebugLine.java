@@ -16,8 +16,9 @@ public final class DebugLine {
 
     /** The lines with the status inserted below the version line, or the same list when there is nothing to add. */
     public static List<String> with(List<String> lines) {
-        ClientPacketListener listener = Minecraft.getInstance().getConnection();
-        if (listener == null) {
+        Minecraft client = Minecraft.getInstance();
+        ClientPacketListener listener = client.getConnection();
+        if (listener == null || !McCompat.debugScreenOpen(client)) {
             return lines;
         }
         var connection = ((CommonListenerAccessor) (Object) listener).cryptpacket$connection();
