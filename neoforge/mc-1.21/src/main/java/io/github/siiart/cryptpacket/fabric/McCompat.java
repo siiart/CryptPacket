@@ -1,6 +1,5 @@
 package io.github.siiart.cryptpacket.fabric;
 
-import io.github.siiart.cryptpacket.fabric.common.DebugScreenState;
 import io.github.siiart.cryptpacket.fabric.mixin.ScreenInvoker;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -63,14 +62,6 @@ public final class McCompat {
         } catch (Throwable e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    // Minecraft.debugEntries and its isOverlayVisible (isF3Visible before 1.21.11).
-    private static final DebugScreenState DEBUG_SCREEN = DebugScreenState.of(Minecraft.class,
-            List.of("debugEntries"), List.of("isOverlayVisible", "isF3Visible"));
-
-    public static boolean debugScreenOpen(Minecraft client) {
-        return DEBUG_SCREEN.isOpen(client);
     }
 
     public static void showScreen(Minecraft client, Screen screen) {

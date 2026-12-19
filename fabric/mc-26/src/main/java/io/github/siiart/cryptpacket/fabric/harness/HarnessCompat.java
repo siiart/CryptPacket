@@ -31,6 +31,10 @@ final class HarnessCompat {
     }
 
     // 26.1 keeps the screen in Minecraft.screen; later versions expose it as Minecraft.gui.screen().
+    static void toggleDebugScreen(Minecraft client) throws ReflectiveOperationException {
+        client.debugEntries.toggleDebugOverlay();
+    }
+
     static Screen currentScreen(Minecraft client) {
         try {
             Object gui = Minecraft.class.getField("gui").get(client);

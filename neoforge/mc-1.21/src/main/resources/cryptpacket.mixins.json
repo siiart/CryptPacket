@@ -10,6 +10,7 @@
 		"HandshakeListenerAccessor",
 		"HelloGuardMixin",
 		"DebugOverlayMixin",
+		"DebugEntryListMixin",
 		"ScreenInvoker"
 	],
 	"injectors": {

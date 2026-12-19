@@ -242,7 +242,7 @@ The server decides the order: the client takes the first offered suite that it a
 
 ### Debug screen
 
-F3 shows `CryptPacket: encrypted (<suite>)`, `CryptPacket: not encrypted` or `CryptPacket: off` (turned off in the settings), below the version line. Singleplayer worlds show nothing.
+F3 shows `CryptPacket: encrypted (<suite>)`, `CryptPacket: not encrypted` or `CryptPacket: off` (turned off in the settings), near the top of the left column. Singleplayer worlds show nothing. From Minecraft 1.21.9 the line is a debug screen entry, `cryptpacket:network_encryption`: F3+F6 sets it to show with F3 (the default), always, or never.
 
 ### Files
 

@@ -15,6 +15,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientLoginNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -65,6 +66,20 @@ public final class AutoConnect {
         ClientTickEvents.END_CLIENT_TICK.register(AutoConnect::onTick);
     }
 
+    // The F3+F6 screen, searched for the entry; the class is missing from the version the 1.21.x module compiles with.
+    private static void openDebugOptions(Minecraft client) throws ReflectiveOperationException {
+        Class<?> type;
+        try {
+            type = Class.forName("net.minecraft.class_11644");
+        } catch (ClassNotFoundException named) {
+            type = Class.forName("net.minecraft.client.gui.screens.debug.DebugOptionsScreen");
+        }
+        Screen screen = (Screen) type.getConstructor().newInstance();
+        McCompat.showScreen(client, screen);
+        McCompat.widgets(screen).stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
+                .forEach(search -> search.setValue("cryptpacket"));
+    }
+
     // The reason's storage differs between Minecraft versions, so read every text field the screen holds.
     private static String reasonOf(Screen screen) {
         StringBuilder text = new StringBuilder();
@@ -107,6 +122,22 @@ public final class AutoConnect {
         }
         if (Boolean.getBoolean("cryptpacket.keepOpen")) {
             return;
+        }
+        // -Dcryptpacket.debugShot=open|closed|options: a screenshot after the join, with F3 on or off, or of F3+F6.
+        String shot = System.getProperty("cryptpacket.debugShot");
+        if (shot != null && joinedAt >= 0) {
+            try {
+                if (ticks - joinedAt == 40 && shot.equals("open")) {
+                    HarnessCompat.toggleDebugScreen(client);
+                } else if (ticks - joinedAt == 40 && shot.equals("options")) {
+                    openDebugOptions(client);
+                } else if (ticks - joinedAt == 90) {
+                    HarnessCompat.screenshot(client, "f3-" + shot + ".png");
+                    LOG.info("CRYPTPACKET_RESULT debug_screenshot {}", shot);
+                }
+            } catch (ReflectiveOperationException e) {
+                LOG.error("CRYPTPACKET_RESULT debug_screenshot failed", e);
+            }
         }
         if (joinedAt >= 0 && ticks - joinedAt > 100) {
             LOG.info("CRYPTPACKET_RESULT stopping");

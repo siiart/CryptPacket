@@ -17,11 +17,6 @@ public final class McCompat {
     private McCompat() {
     }
 
-    /** The debug screen is also drawn while F3 is off, for the entries set to "always". */
-    public static boolean debugScreenOpen(Minecraft client) {
-        return client.debugEntries.isOverlayVisible();
-    }
-
     public static void showScreen(Minecraft client, Screen screen) {
         client.setScreenAndShow(screen);
     }

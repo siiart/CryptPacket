@@ -25,6 +25,20 @@ final class HarnessCompat {
         return client.screen;
     }
 
+    // F3 is a debug entry list from 1.21.9, reached by name; before that the overlay is compiled against.
+    static void toggleDebugScreen(Minecraft client) throws ReflectiveOperationException {
+        for (String[] names : new String[][] {{"field_61504", "method_72774"}, {"debugEntries", "toggleDebugOverlay"}}) {
+            try {
+                Object entries = Minecraft.class.getField(names[0]).get(client);
+                entries.getClass().getMethod(names[1]).invoke(entries);
+                return;
+            } catch (NoSuchFieldException e) {
+                // the other name, or an older game
+            }
+        }
+        client.getDebugOverlay().toggleOverlay();
+    }
+
     // The parameters of Screenshot.grab changed during 1.21.x (and its name differs at runtime), so match by type.
     static void screenshot(Minecraft client, String name) throws ReflectiveOperationException {
         RenderTarget target = client.getMainRenderTarget();

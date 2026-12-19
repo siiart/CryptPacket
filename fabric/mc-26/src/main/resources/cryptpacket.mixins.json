@@ -9,7 +9,7 @@
 		"ConnectionAccessor",
 		"HandshakeListenerAccessor",
 		"HelloGuardMixin",
-		"DebugOverlayMixin"
+		"DebugEntryListMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
